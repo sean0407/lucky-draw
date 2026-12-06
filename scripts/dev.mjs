@@ -1,6 +1,6 @@
 // 本機開發伺服器：public/ 靜態檔 + api/*.js 函式，行為對齊 Vercel（含 vercel.json 的標頭）。
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { join, extname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,7 +31,9 @@ async function handle(req, res) {
   if (!base) { res.statusCode = 403; return res.end(); }
   for (const file of [base, base + '.html']) {
     try {
-      const body = await readFile(file);
+      const real = await realpath(file); // 符號連結指到 public/ 外面就不讀
+      if (!safePath('/' + relative(await realpath(pub), real))) continue;
+      const body = await readFile(real);
       res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
       return res.end(body);
     } catch {}

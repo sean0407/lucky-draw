@@ -66,3 +66,10 @@ test('dev 伺服器擋路徑穿越', async () => {
   assert.equal(safePath('/../public2/x'), null);
   assert.equal(safePath('/../.env.local'), null);
 });
+
+test('fetchComments 時間快用完時停下並標記 truncated', async () => {
+  let t = 0, n = 0;
+  const r = await fetchComments('dQw4w9WgXcQ', 'K', { fetchImpl: async () => { t += 20000; return page([item(++n)], 'more'); }, now: () => t, deadlineMs: 45000 });
+  assert.equal(r.truncated, true);
+  assert.ok(r.comments.length >= 1 && r.comments.length < 5);
+});

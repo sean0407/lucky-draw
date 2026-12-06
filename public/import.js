@@ -90,12 +90,17 @@
     if (!resp?.authResponse) throw new Error('沒有完成 Facebook 登入');
     const granted = String(resp.authResponse.grantedScopes || '').split(',');
     const lack = resp.authResponse.grantedScopes ? want.filter(s => !granted.includes(s) && s !== 'business_management') : [];
+    const noBiz = resp.authResponse.grantedScopes && !granted.includes('business_management');
     S.token = resp.authResponse.accessToken;
     S.kind = plat === 'ig' && !lack.length ? 'ig' : 'fb';
     const me = await graph('me', { fields: 'name' }, S.token);
     S.user = me.name || '';
-    const { data } = await all('me/accounts', { fields: 'id,name,access_token,instagram_business_account{id,username}', limit: '100' }, S.token);
+    const { data, truncated, error } = await all('me/accounts', { fields: 'id,name,access_token,instagram_business_account{id,username}', limit: '100' }, S.token);
     S.pages = data; S.page = ''; S.posts = []; S.post = '';
+    const warn = [];
+    if (noBiz) warn.push('沒有授權「企業管理」，放在 Meta 企業管理平台裡的粉專不會列出。');
+    if (truncated || error) warn.push('粉專清單沒有讀完整。');
+    S.status = warn.join('');
     if (lack.length) throw new Error('登入時沒有勾選這些權限：' + lack.join('、') + '，匯入可能失敗');
     if (!data.length) throw new Error('這個帳號沒有可管理的粉專，或登入時沒有勾選粉專');
   }
@@ -106,16 +111,23 @@
   }
   const curPage = () => S.pages.find(p => p.id === S.page);
 
-  async function loadPosts(plat) {
+  async function loadPosts(plat, gen) {
     const p = curPage(); S.posts = []; S.post = '';
     if (!p) return;
     if (plat === 'ig') {
-      const { data } = await all(`${p.instagram_business_account.id}/media`, { fields: 'id,caption,timestamp,comments_count', limit: '50' }, p.access_token, 4);
+      const { data, truncated, error } = await all(`${p.instagram_business_account.id}/media`, { fields: 'id,caption,timestamp,comments_count', limit: '50' }, p.access_token, 4);
+      if (gen !== S.gen) return;
+      postNote(truncated, error);
       S.posts = data.map(m => ({ id: m.id, label: label(m.timestamp, m.caption, m.comments_count) }));
     } else {
-      const { data } = await all(`${p.id}/posts`, { fields: 'id,message,created_time,comments.summary(true).limit(0)', limit: '50' }, p.access_token, 4);
+      const { data, truncated, error } = await all(`${p.id}/posts`, { fields: 'id,message,created_time,comments.summary(true).limit(0)', limit: '50' }, p.access_token, 4);
+      if (gen !== S.gen) return;
+      postNote(truncated, error);
       S.posts = data.map(m => ({ id: m.id, label: label(m.created_time, m.message, m.comments?.summary?.total_count) }));
     }
+  }
+  function postNote(truncated, error) {
+    S.status = error ? `貼文清單讀到一半出錯（${error.message}），只列出前面的貼文。` : truncated ? '只列出最近 200 篇貼文。' : '';
   }
   function label(time, text, count) {
     const d = toDate(time);
@@ -155,7 +167,11 @@
       for (const c of r.data) {
         push(c);
         for (const x of c.replies?.data || []) push(x);
-        if (c.replies?.paging?.next) replyCut++;
+        if (c.replies?.paging?.next) { // 回覆超過一頁：逐則補抓剩下的
+          const more = await all(c.replies.paging.next);
+          for (const x of more.data) push(x);
+          if (more.truncated || more.error) replyCut++;
+        }
       }
     } else {
       r = await all(`${S.post}/comments`, { fields: 'id,from{id,name},message,created_time,message_tags', filter: S.replies ? 'stream' : 'toplevel', order: 'chronological', limit: '100' }, p.access_token);
@@ -167,7 +183,7 @@
     }
     if (gen !== S.gen) return; // 匯入途中切換了平台，丟棄
     if (!window.LH.setRaw(toCsv(rows), { name: host, id: hostId })) throw new Error('開獎中，請等開獎結束再匯入');
-    report(rows.length, { missing, truncated: r.truncated, error: r.error, extra: replyCut ? `有 ${replyCut} 則留言的回覆超過 50 則，只匯入前 50 則。` : '' });
+    report(rows.length, { missing, truncated: r.truncated, error: r.error, extra: replyCut ? `有 ${replyCut} 則留言的回覆沒有讀完整。` : '' });
   }
 
   async function grabYoutube(url, gen) {
@@ -188,7 +204,7 @@
       if (e.code === 190) clearLogin();
       if (gen === S.gen) S.status = e.message || String(e);
     }
-    S.loading = ''; render();
+    if (gen === S.gen) { S.loading = ''; render(); } // 已換平台的舊工作不動新平台的狀態
   };
 
   // ---------- 畫面 ----------
@@ -217,7 +233,7 @@
     if (plat === 'ig' && S.kind !== 'ig') return put(who, note('目前的登入沒有 Instagram 權限，請再授權一次。'), el('div', { class: 'row' }, loginBtn('授權讀取 Instagram')), status);
     const pages = plat === 'ig' ? S.pages.filter(p => p.instagram_business_account) : S.pages;
     if (!pages.length) return put(who, note(plat === 'ig' ? '你管理的粉專都沒有連結 IG 專業帳號。' : '沒有可管理的粉專。'), status);
-    const selPage = el('select', { 'aria-label': plat === 'ig' ? 'IG 帳號' : '粉絲專頁', on: { change: e => { S.page = e.target.value; run('正在讀取貼文', () => loadPosts(plat))(); } } },
+    const selPage = el('select', { 'aria-label': plat === 'ig' ? 'IG 帳號' : '粉絲專頁', on: { change: e => { S.page = e.target.value; run('正在讀取貼文', g => loadPosts(plat, g))(); } } },
       el('option', { value: '' }, plat === 'ig' ? '選擇 IG 帳號' : '選擇粉絲專頁'),
       pages.map(p => el('option', { value: p.id, selected: p.id === S.page }, plat === 'ig' ? '@' + (p.instagram_business_account.username || p.name) : p.name)));
     const selPost = el('select', { 'aria-label': '貼文', disabled: !S.posts.length, on: { change: e => { S.post = e.target.value; render(); } } },
