@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>抽獎小幫手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 熱鬧但可信，像節慶抽獎現場，操作區冷靜清楚
+   IDEA: 開獎舞台上的抽獎轉輪，留言名單是一疊抽獎券
+   PICTURE: 右側大型開獎轉輪，名字滾動後停在得獎者
+   COLOUR and TYPE: 喜慶紅底、金色指針、白色工作卡；Noto Sans TC + Rubik 數字
+   LAYOUT: 頂部紅色舞台帶（標題＋轉輪），下方三步驟設定與名單兩欄 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f3ef,#141012);--card:light-dark(#fff,#1f191b);--ink:light-dark(#1c1416,#f3ecee);
+--mute:light-dark(#6d6265,#a99da0);--line:light-dark(#e6dfdb,#352b2e);
+--red:#c8102e;--red2:light-dark(#9e0b23,#7a0819);--gold:#ffc42e;--ok:light-dark(#127a4a,#4ccf8d);--soft:light-dark(#fbeff0,#2a1a1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.num{font-family:Rubik,"Noto Sans TC",sans-serif}
+header{background:var(--red);color:#fff;padding:14px max(5vw,16px);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px;margin-right:auto}
+.logo svg{width:32px;height:32px}
+.plat{display:flex;gap:4px;background:rgba(0,0,0,.18);padding:4px;border-radius:12px;flex-wrap:wrap}
+.plat button{border:0;background:none;color:#fff;padding:8px 14px;border-radius:9px;cursor:pointer;min-height:44px;font-weight:500}
+.plat button[aria-pressed=true]{background:#fff;color:var(--red)}
+.stage{background:linear-gradient(var(--red),var(--red2));color:#fff;padding:clamp(20px,3vw,40px) max(5vw,16px) clamp(28px,4vw,56px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center}
+.stage h1{font-size:clamp(32px,4.6vw,52px);line-height:1.05;margin:0 0 12px;text-wrap:balance;font-weight:900}
+.stage p{margin:0 0 20px;max-width:34em;opacity:.92}
+.stats{display:flex;gap:28px;flex-wrap:wrap}
+.stats b{display:block;font-size:32px;line-height:1.1;color:var(--gold)}
+.stats span{font-size:14px;opacity:.85}
+.reel{background:#2a050c;border-radius:22px;padding:18px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.35);position:relative}
+.win{height:210px;border-radius:14px;background:linear-gradient(#fff,#f3eee9 45%,#fff);overflow:hidden;position:relative;color:#1c1416}
+.win::before,.win::after{content:"";position:absolute;left:0;right:0;height:70px;z-index:2;pointer-events:none}
+.win::before{top:0;background:linear-gradient(#fff,rgba(255,255,255,0))}.win::after{bottom:0;background:linear-gradient(rgba(255,255,255,0),#fff)}
+.ptr{position:absolute;left:8px;right:8px;top:50%;height:64px;margin-top:-32px;border:3px solid var(--gold);border-radius:12px;z-index:3;pointer-events:none}
+.ptr::before,.ptr::after{content:"";position:absolute;top:50%;margin-top:-10px;border:10px solid transparent}
+.ptr::before{left:-14px;border-left-color:var(--gold)}.ptr::after{right:-14px;border-right-color:var(--gold)}
+.names{position:absolute;left:0;right:0;top:9px}
+.names div{height:64px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 28px}
+.reelbar{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.reelbar small{opacity:.8;font-size:14px}
+.go{background:var(--gold);color:#3a0a12;border:0;border-radius:12px;padding:12px 26px;font-weight:900;font-size:18px;cursor:pointer;min-height:48px;box-shadow:0 4px 0 #b8860b}
+.go:active{transform:translateY(2px);box-shadow:0 2px 0 #b8860b}.go:disabled{opacity:.55;cursor:not-allowed}
+main{padding:clamp(20px,3vw,40px) max(5vw,16px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;max-width:1340px;margin:0 auto;align-items:start}
+.col{display:grid;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h2{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.step{width:28px;height:28px;border-radius:50%;background:var(--red);color:#fff;display:inline-grid;place-items:center;font-size:14px;flex:none}
+.hint{color:var(--mute);font-size:14px;margin:0 0 14px}
+label.f{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
+input[type=text],input[type=number],input[type=datetime-local],textarea,select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
+textarea{min-height:150px;resize:vertical;font-size:16px;line-height:1.5}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}header :focus-visible,.stage :focus-visible{outline-color:var(--gold)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:44px;font-weight:500}
+.btn.p{background:var(--red);border-color:var(--red);color:#fff}
+.btn.s{min-height:36px;padding:5px 10px;font-size:14px}
+.prize{display:grid;grid-template-columns:minmax(0,1fr) 84px 44px;gap:8px;margin-bottom:8px}
+.x{border:1px solid var(--line);background:none;border-radius:10px;cursor:pointer;font-size:20px;color:var(--mute)}
+.opt{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:flex-start}
+.opt:first-of-type{border-top:0}
+.opt input[type=checkbox]{width:22px;height:22px;margin:2px 0 0;accent-color:var(--red);flex:none}
+.opt b{font-weight:500;display:block}.opt small{color:var(--mute);font-size:14px;display:block}
+.opt .sub{margin-top:8px}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin:8px 0 10px}
+.tabs button{border:0;background:none;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px;min-height:44px}
+.tabs button[aria-selected=true]{border-bottom-color:var(--red);font-weight:700}
+.list{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.it{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;padding:10px 12px;border-top:1px solid var(--line);align-items:start}
+.it:first-child{border-top:0}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.it .n{font-weight:500}.it .t{color:var(--mute);font-size:14px;overflow-wrap:anywhere}
+.tag{font-size:13px;padding:2px 8px;border-radius:99px;background:var(--soft);color:light-dark(var(--red),#ff8a9a);white-space:nowrap}
+.empty{padding:36px 16px;text-align:center;color:var(--mute)}
+.res{display:grid;gap:14px}
+.pz h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between;gap:8px}
+.wn{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--soft);margin-bottom:6px;animation:pop .45s ease both}
+.wn .n{font-weight:700;flex:1}.wn .t{color:var(--mute);font-size:14px}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.97)}}
+.meta{font-size:13px;color:var(--mute);margin-top:10px;overflow-wrap:anywhere}
+details summary{cursor:pointer;font-weight:500;min-height:32px}
+.imp{display:grid;gap:8px;margin-bottom:6px}.imp:empty{display:none}.imp .row{gap:8px}.imp select{flex:1 1 220px}.imp .who{font-size:14px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+footer{text-align:center;color:var(--mute);font-size:14px;padding:8px 16px 32px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.names div{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.wn{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="4" fill="#ffc42e"/><circle cx="2" cy="16" r="4" fill="#c8102e"/><circle cx="30" cy="16" r="4" fill="#c8102e"/><path d="M11 9v14" stroke="#c8102e" stroke-width="2" stroke-dasharray="2 2"/><path d="M20 11l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z" fill="#c8102e"/></svg>抽獎小幫手</div>
+  <nav class="plat" id="plat" aria-label="平台"></nav>
+</header>
+
+<section class="stage">
+  <div>
+    <h1 id="title">Facebook 留言抽獎</h1>
+    <p id="lead">貼上或匯入留言名單，設定獎項與條件，系統用瀏覽器內建的密碼學亂數公平抽出得獎者。</p>
+    <div class="stats">
+      <div><b class="num" id="sAll">0</b><span>筆留言</span></div>
+      <div><b class="num" id="sOk">0</b><span>符合資格</span></div>
+      <div><b class="num" id="sQ">1</b><span>個名額</span></div>
+    </div>
+  </div>
+  <div class="reel">
+    <div class="win" aria-hidden="true"><div class="names" id="names"><div></div><div>等待開獎</div><div></div></div><div class="ptr"></div></div>
+    <div class="reelbar"><small id="reelInfo">準備就緒</small><button class="go" id="go">立即開獎</button></div>
+  </div>
+</section>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2><span class="step num" aria-hidden="true">1</span>抽獎名單來源</h2>
+      <p class="hint" id="srcHint"></p>
+      <div id="imp" class="imp"></div>
+      <label class="f" for="raw">貼上留言（一行一筆：名稱、留言，可用 Tab、逗號或冒號分隔）</label>
+      <textarea id="raw" placeholder="王小明：我要抽！@好友A @好友B&#10;Amy Lin, +1 好想要"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="fileBtn">匯入 CSV／TXT</button>
+        <input type="file" id="file" accept=".csv,.txt,.tsv,text/plain,text/csv" hidden>
+        <button class="btn" id="sample">載入範例</button>
+        <button class="btn" id="clear">清空</button>
+      </div>
+      <p class="meta">CSV 第一列若有「名稱／姓名／name」「留言／內容／comment」「時間／time」欄位，會自動對應。</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="step num" aria-hidden="true">2</span>抽獎設定</h2>
+      <label class="f" for="act">抽獎活動名稱</label>
+      <input type="text" id="act" placeholder="例如：週年慶留言抽獎">
+      <label class="f">獎項與名額</label>
+      <div id="prizes"></div>
+      <button class="btn s" id="addP">＋ 增加獎項</button>
+    </section>
+
+    <section class="card">
+      <h2><span class="step num" aria-hidden="true">3</span>篩選條件</h2>
+      <div class="opt"><input type="checkbox" id="fHost" checked><div><label for="fHost"><b>排除主辦帳號</b><small>下列名稱不列入名單（多個用逗號分隔）。</small></label><input class="sub" aria-label="排除主辦帳號" type="text" id="host" placeholder="例如：抽獎小幫手官方"></div></div>
+      <div class="opt"><input type="checkbox" id="fDup" checked><label for="fDup"><b>排除重複帳號</b><small>同一帳號留言多次，只保留第一則的抽獎資格。</small></label></div>
+      <div class="opt"><input type="checkbox" id="fKw"><div><label for="fKw"><b>留言需包含關鍵字</b><small>任一關鍵字符合即可（逗號分隔）。</small></label><input class="sub" aria-label="留言需包含關鍵字" type="text" id="kw" placeholder="例如：我要抽, +1"></div></div>
+      <div class="opt"><input type="checkbox" id="fTag"><label for="fTag"><b>標記好友人數</b><small>留言中 @ 的人數至少要達到：</small><input class="sub num" type="number" id="tag" min="1" value="2" style="max-width:120px"></label></div>
+      <div class="opt"><input type="checkbox" id="fTime"><div><label for="fTime"><b>留言截止時間</b><small>需有時間欄位；超過截止時間的留言不列入。</small></label><input class="sub" aria-label="留言截止時間" type="datetime-local" id="dl"></div></div>
+      <div class="opt"><input type="checkbox" id="fBan"><div><label for="fBan"><b>黑名單</b><small>這些帳號不列入（逗號分隔）。</small></label><input class="sub" aria-label="黑名單" type="text" id="ban" placeholder="例如：抽獎專用帳號01"></div></div>
+      <div class="opt"><input type="checkbox" id="fWin" checked><label for="fWin"><b>排除重複中獎</b><small>同一帳號最多只能中獎一次。</small></label></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card" id="resCard" hidden>
+      <h2>開獎結果</h2>
+      <p class="hint" id="resHint"></p>
+      <div class="res" id="res"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn p" id="copy">複製結果</button>
+        <button class="btn" id="copyCsv">複製為 CSV</button>
+      </div>
+      <p class="meta" id="proof"></p>
+      <div id="outWrap" hidden><textarea id="out" readonly aria-label="結果文字"></textarea></div>
+    </section>
+
+    <section class="card">
+      <h2>抽獎名單</h2>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-t="ok" id="tOk">0 筆符合</button>
+        <button role="tab" aria-selected="false" data-t="no" id="tNo">0 筆不符合</button>
+      </div>
+      <input type="text" id="q" placeholder="搜尋名稱或留言" aria-label="搜尋名單">
+      <div class="list" id="list" style="margin-top:10px"></div>
+    </section>
+
+    <section class="card">
+      <details id="hist"><summary>開獎紀錄（存在這台裝置的瀏覽器）</summary><div id="histList" class="meta"></div></details>
+    </section>
+  </div>
+</main>
+<footer>名單只在你的瀏覽器處理，不會存到我們的伺服器。抽獎使用 crypto.getRandomValues 均勻亂數。・<a href="/privacy" style="color:inherit">隱私權政策</a></footer>
+<div class="toast" id="toast" role="status"></div>
+<div class="sr" id="sr" aria-live="polite"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const PL={
+  fb:{n:'Facebook',h:'Facebook 留言抽獎',src:'登入 Facebook，選你管理的粉專與貼文，一鍵匯入留言；也可以貼上或匯入 CSV。'},
+  ig:{n:'Instagram',h:'Instagram 留言抽獎',src:'用連結 IG 專業帳號的 Facebook 粉專登入，選貼文匯入留言。IG 常見規則是標記好友，建議開啟「標記好友人數」。'},
+  th:{n:'Threads',h:'Threads 回覆抽獎',src:'把 Threads 貼文的回覆名單貼上，一行一位。'},
+  yt:{n:'YouTube',h:'YouTube 留言抽獎',src:'貼上公開影片網址就能匯入留言，不用登入；也可以貼上留言文字。'}
+};
+const SAMPLE=`名稱,留言,時間
+王小明,我要抽！@陳美玲 @林志強,2026-12-01 10:02
+Amy Lin,+1 好想要 @Kevin,2026-12-01 10:15
+陳美玲,我要抽 @王小明 @張家豪 @Iris,2026-12-01 11:40
+抽獎小幫手官方,感謝大家參加～,2026-12-01 12:00
+林志強,哇 好讚,2026-12-01 12:31
+王小明,再留一次 @Amy Lin,2026-12-01 13:05
+張家豪,我要抽！@陳美玲 @黃怡君,2026-12-02 09:20
+Iris Huang,+1 @Amy Lin @王小明,2026-12-02 18:44
+黃怡君,我要抽 @Iris Huang @林志強,2026-12-03 08:10
+Kevin Wu,我要抽,2026-12-03 21:30
+吳佩珊,我要抽 @黃怡君 @吳宗翰,2026-12-04 07:55
+吳宗翰,+1 @吳佩珊 @張家豪,2026-12-04 23:59
+鄭雅文,我要抽 @Kevin Wu @Iris Huang,2026-12-05 10:00
+蔡宜庭,好想要 @鄭雅文,2026-12-05 14:22
+許文彬,我要抽 @蔡宜庭 @鄭雅文,2026-12-06 09:01`;
+const COLORS=['#c8102e','#e0701a','#127a4a','#1d5fa8','#7a3fb0','#a3195b','#0f7c86','#8a6a00'];
+const color=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))>>>0;return COLORS[h%COLORS.length]};
+
+let st={plat:'fb',raw:'',act:'',prizes:[{name:'',q:1}],f:{fHost:true,fDup:true,fKw:false,fTag:false,fTime:false,fBan:false,fWin:true},host:'',kw:'',tag:2,dl:'',ban:''};
+let entries=[],ok=[],no=[],tab='ok',result=null,busy=false;
+try{const s=JSON.parse(localStorage.getItem('lh-state')||'null');if(s)st={...st,...s,f:{...st.f,...s.f}};if(!PL[st.plat])st.plat='fb';if(!Array.isArray(st.prizes)||!st.prizes.length)st.prizes=[{name:'',q:1}]}catch(e){}
+const save=()=>{try{localStorage.setItem('lh-state',JSON.stringify(st))}catch(e){}};
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>t.classList.remove('on'),1800)}
+
+// ---------- 解析 ----------
+// 逐字元 CSV：引號內的分隔符與換行不切開
+function csvRows(text,d){const rows=[];let row=[],cur='',q=false;for(let i=0;i<text.length;i++){const c=text[i];if(q){if(c=='"'&&text[i+1]=='"'){cur+='"';i++}else if(c=='"')q=false;else cur+=c}else if(c=='"')q=true;else if(c==d){row.push(cur.trim());cur=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&text[i+1]=='\n')i++;row.push(cur.trim());cur='';if(row.some(Boolean))rows.push(row);row=[]}else cur+=c}row.push(cur.trim());if(row.some(Boolean))rows.push(row);return rows}
+function parseTime(s){if(!s)return null;s=String(s).trim();
+  if(/^\d{10,13}$/.test(s))return new Date(s.length==10?s*1000:+s);
+  if(/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(s)){const t=new Date(s);return isNaN(t)?null:t}
+  const m=s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:\s*(上午|下午|AM|PM|am|pm)?\s*[ T]?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm)?)?/);if(!m)return null;
+  let h=+(m[5]||0);const ap=(m[4]||m[8]||'').toLowerCase();if((ap=='下午'||ap=='pm')&&h<12)h+=12;if((ap=='上午'||ap=='am')&&h==12)h=0;
+  return new Date(+m[1],m[2]-1,+m[3],h,+(m[6]||0),+(m[7]||0))}
+const NK=['名稱','姓名','name','user','username','帳號','作者','author','暱稱'],CK=['留言','內容','comment','text','message','回覆','訊息'],TK=['時間','日期','time','date','timestamp','created'];
+const isHead=(h,keys)=>h.length<=16&&keys.some(k=>h==k||h.startsWith(k)||h.endsWith(k));
+const norm=s=>String(s).normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
+function parse(text){
+  text=text.trim();if(!text)return[];
+  const first=text.split(/\r?\n/)[0],d=first.includes('\t')?'\t':',';
+  const head=csvRows(first,d)[0].map(h=>h.toLowerCase());
+  const find=keys=>head.findIndex(h=>isHead(h,keys));
+  const ni=find(NK),ci=find(CK),ti=find(TK),ii=head.findIndex(h=>['id','帳號id','uid','channelid','userid'].includes(h)),gi=head.findIndex(h=>h=='標記'||h=='tags'),out=[];
+  if(ni>=0&&(ci>=0||ti>=0)&&head.length>1){
+    csvRows(text,d).slice(1).forEach(c=>{
+      let txt=ci>=0?c[ci]||'':'';
+      // 留言含沒加引號的逗號：多出來的欄位併回留言
+      if(ci>=0&&c.length>head.length){const extra=c.length-head.length;txt=c.slice(ci,ci+extra+1).join(d==','?',':' ');c=[...c.slice(0,ci),txt,...c.slice(ci+extra+1)]}
+      out.push({name:c[ni]||'',text:txt,time:ti>=0?parseTime(c[ti]):null,id:ii>=0?c[ii]||'':'',tagsRaw:gi>=0?c[gi]||'':null})});
+  }else{
+    text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(l=>{const m=l.match(/^(.+?)\s*(?:\t|：|:|,|，)\s*(.*)$/);out.push(m?{name:m[1],text:m[2],time:null}:{name:l,text:'',time:null})});
+  }
+  return out.filter(e=>e.name).map((e,i)=>{
+    const self=norm(e.name),seen=new Set();
+    for(const t of e.text.matchAll(/(^|[^A-Za-z0-9._%+-])@([^\s@,，、]+(?:\s[A-Z][a-z]+)?)/g)){const k=norm(t[2]);if(k&&k!=self)seen.add(k)}
+    // 匯入的 FB 資料：標記欄是平台給的被標記名單（留言內文不一定有 @）
+    if(e.tagsRaw)for(const t of e.tagsRaw.split('|')){const k=norm(t);if(k&&k!=self)seen.add(k)}
+    return {...e,i,tagSet:seen,tags:seen.size}});
+}
+const ukey=e=>e.id?'#'+e.id:norm(e.name);
+const list=s=>s.split(/[,，、;；\n]/).map(norm).filter(Boolean);
+
+// ---------- 篩選 ----------
+function filter(){
+  entries=parse(st.raw);ok=[];no=[];
+  const host=list(st.host),ban=list(st.ban),kw=list(st.kw),seen=new Set(),dl=st.dl?new Date(st.dl):null,f=st.f;
+  for(const e of entries){
+    const k=norm(e.name),dk=ukey(e);let r='';
+    if(f.fHost&&host.includes(k))r='主辦帳號';
+    else if(f.fBan&&ban.includes(k))r='黑名單';
+    else if(f.fKw&&kw.length&&!kw.some(w=>e.text.toLowerCase().includes(w)))r='未含關鍵字';
+    else if(f.fTag&&[...e.tagSet].filter(x=>!host.includes(x)).length<Math.max(1,+st.tag||1))r=`標記 ${[...e.tagSet].filter(x=>!host.includes(x)).length} 人`;
+    else if(f.fTime&&dl&&(!e.time||e.time>dl))r=e.time?'超過截止時間':'無時間';
+    else if(f.fDup&&seen.has(dk))r='重複留言';
+    if(r)no.push({...e,r});else{ok.push(e);seen.add(dk)}
+  }
+  $('sAll').textContent=entries.length;$('sOk').textContent=ok.length;
+  $('sQ').textContent=st.prizes.reduce((a,p)=>a+(+p.q||0),0);
+  $('tOk').textContent=`${ok.length} 筆符合`;$('tNo').textContent=`${no.length} 筆不符合`;
+  renderList();
+}
+function fmt(t){return t?`${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`:''}
+function renderList(){
+  const q=$('q').value.trim().toLowerCase(),arr=(tab=='ok'?ok:no).filter(e=>!q||e.name.toLowerCase().includes(q)||e.text.toLowerCase().includes(q));
+  $('list').innerHTML=arr.length?arr.slice(0,500).map(e=>`<div class="it"><div class="av" style="background:${color(e.name)}">${esc([...e.name][0])}</div><div><div class="n">${esc(e.name)}</div><div class="t">${esc(e.text)||'（無留言內容）'}</div></div><div>${e.r?`<span class="tag">${esc(e.r)}</span>`:`<span class="meta num" style="margin:0">${fmt(e.time)}</span>`}</div></div>`).join('')+(arr.length>500?`<div class="empty">另有 ${arr.length-500} 筆未顯示</div>`:''):`<div class="empty">${entries.length?'沒有符合的資料':'還沒有名單，貼上留言或按「載入範例」'}</div>`;
+}
+
+// ---------- 介面 ----------
+function renderPlat(){
+  $('plat').innerHTML=Object.entries(PL).map(([k,p])=>`<button data-k="${k}" aria-pressed="${k==st.plat}">${p.n}</button>`).join('');
+  $('title').textContent=PL[st.plat].h;window.LHImport?.render(st.plat);$('srcHint').textContent=PL[st.plat].src;document.title=PL[st.plat].n+' 抽獎小幫手';
+}
+function renderPrizes(){
+  $('prizes').innerHTML=st.prizes.map((p,i)=>`<div class="prize"><input type="text" data-i="${i}" data-k="name" value="${esc(p.name)}" placeholder="獎品 ${i+1} 名稱" aria-label="獎品 ${i+1} 名稱"><input type="number" class="num" min="1" data-i="${i}" data-k="q" value="${esc(p.q)}" aria-label="名額"><button class="x" data-del="${i}" aria-label="刪除獎品 ${i+1}" ${st.prizes.length<2?'disabled':''}>×</button></div>`).join('');
+}
+function load(){
+  $('raw').value=st.raw;$('act').value=st.act;$('host').value=st.host;$('kw').value=st.kw;$('tag').value=st.tag;$('dl').value=st.dl;$('ban').value=st.ban;
+  for(const k in st.f)$(k).checked=st.f[k];
+  renderPlat();renderPrizes();filter();renderHist();
+}
+
+// ---------- 亂數與開獎 ----------
+function rand(n){const lim=Math.floor(0x100000000/n)*n,b=new Uint32Array(1);do crypto.getRandomValues(b);while(b[0]>=lim);return b[0]%n}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+let fast=false;
+async function spin(pool,winner){
+  const box=$('names');
+  if(still.matches||fast){box.style.transition='none';box.style.transform='translateY(0)';box.innerHTML=`<div></div><div>${esc(winner)}</div><div></div>`;return}
+  const n=28,seq=Array.from({length:n},()=>pool[rand(pool.length)].name);seq.push(winner,'');
+  box.style.transition='none';box.style.transform='translateY(0)';
+  box.innerHTML='<div></div>'+seq.map(s=>`<div>${esc(s)}</div>`).join('');
+  box.offsetHeight;
+  box.style.transition='transform 1.7s cubic-bezier(.12,.75,.2,1)';
+  box.style.transform=`translateY(-${n*64}px)`;
+  await sleep(1750);
+}
+async function draw(){
+  if(busy)return;filter();
+  const total=st.prizes.reduce((a,p)=>a+(+p.q||0),0);
+  if(!ok.length){toast('沒有符合資格的名單');return}
+  if(total<1){toast('請設定至少 1 個名額');return}
+  busy=true;$('go').disabled=true;$('go').textContent='開獎中…';for(const c of document.querySelectorAll('main .col'))c.inert=true;
+  fast=total>8;const okN=ok.length,noN=no.length;
+  try{
+  let pool=ok.slice();result={act:st.act||'未命名抽獎',at:new Date(),plat:PL[st.plat].n,count:ok.length,prizes:[]};
+  $('resCard').hidden=false;$('res').innerHTML='';$('resHint').textContent=result.act;$('proof').textContent='';
+  for(const [pi,p] of st.prizes.entries()){
+    const pr={name:p.name||`獎品 ${pi+1}`,q:+p.q||0,w:[]};result.prizes.push(pr);
+    if(!st.f.fWin)pool=ok.slice();
+    const el=document.createElement('div');el.className='pz';el.innerHTML=`<h3><span>${esc(pr.name)}</span><span class="meta num" style="margin:0">${pr.q} 名</span></h3>`;$('res').appendChild(el);
+    for(let k=0;k<pr.q;k++){
+      if(!pool.length){el.insertAdjacentHTML('beforeend',`<div class="meta">名單不足，剩餘 ${pr.q-k} 名從缺</div>`);break}
+      const idx=rand(pool.length),w=pool[idx];
+      $('reelInfo').textContent=`${pr.name}・第 ${k+1}/${pr.q} 位`;
+      await spin(pool,w.name);
+      pr.w.push(w);
+      if(st.f.fWin){const key=ukey(w);pool=pool.filter(e=>ukey(e)!=key)}else pool.splice(idx,1);
+      $('sr').textContent=`${pr.name}：${w.name}`;
+      el.insertAdjacentHTML('beforeend',`<div class="wn"><div class="av" style="background:${color(w.name)}">${esc([...w.name][0])}</div><span class="n">${esc(w.name)}</span><span class="t">${esc([...w.text].slice(0,40).join(''))}${[...w.text].length>40?'…':''}</span></div>`);
+    }
+  }
+  const t=result.at;
+  $('proof').textContent=`開獎時間 ${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()} ${t.toLocaleTimeString('zh-TW',{hour12:false})}・${result.plat}・符合資格 ${okN} 筆・不符合 ${noN} 筆`;
+  $('reelInfo').textContent='開獎完成';
+  }catch(err){toast('開獎中斷，請重試');$('reelInfo').textContent='開獎中斷'}
+  finally{$('go').disabled=false;$('go').textContent='重新開獎';busy=false;for(const c of document.querySelectorAll('main .col'))c.inert=false}
+  try{const h=JSON.parse(localStorage.getItem('lh-hist')||'[]');h.unshift({act:result.act,at:+t,plat:result.plat,count:result.count,prizes:result.prizes.map(p=>({name:p.name,w:p.w.map(w=>w.name)}))});localStorage.setItem('lh-hist',JSON.stringify(h.slice(0,20)))}catch(e){}
+  renderHist();$('resCard').scrollIntoView({behavior:still.matches?'auto':'smooth',block:'nearest'});
+}
+function renderHist(){
+  let h=[];try{h=JSON.parse(localStorage.getItem('lh-hist')||'[]');if(!Array.isArray(h))h=[]}catch(e){}
+  try{$('histList').innerHTML=h.length?h.map(r=>{const d=new Date(r.at);return `<p><b>${esc(r.act)}</b>（${esc(r.plat)}，${d.getMonth()+1}/${d.getDate()} ${d.toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit'})}，${r.count} 人參加）<br>${r.prizes.map(p=>esc(p.name)+'：'+esc(p.w.join('、')||'從缺')).join('<br>')}</p>`}).join('')+'<button class="btn s" id="hClr">清除紀錄</button>':'尚無紀錄'}catch(e){$('histList').textContent='紀錄格式異常'}
+}
+async function copy(txt){$('out').value=txt;try{await navigator.clipboard.writeText(txt);toast('已複製')}catch(e){$('outWrap').hidden=false;$('out').focus();$('out').select();toast('無法自動複製，已選取下方文字，請按 Ctrl/⌘+C')}}
+
+// ---------- 事件 ----------
+$('plat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.plat=b.dataset.k;if(st.plat=='ig'&&!st.f.fTag){st.f.fTag=true;$('fTag').checked=true}save();renderPlat();filter()});
+$('raw').addEventListener('input',()=>{st.raw=$('raw').value;save();filter()});
+$('act').addEventListener('input',()=>{st.act=$('act').value;save()});
+for(const k of ['host','kw','tag','dl','ban'])$(k).addEventListener('input',()=>{st[k]=$(k).value;save();filter()});
+for(const k in st.f)$(k).addEventListener('change',()=>{st.f[k]=$(k).checked;save();filter()});
+$('prizes').addEventListener('input',e=>{const t=e.target;if(t.dataset.i==null)return;st.prizes[+t.dataset.i][t.dataset.k]=t.dataset.k=='q'?Math.min(500,Math.max(1,parseInt(t.value)||1)):t.value;save();filter()});
+$('prizes').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;st.prizes.splice(+b.dataset.del,1);save();renderPrizes();filter()});
+$('addP').addEventListener('click',()=>{st.prizes.push({name:'',q:1});save();renderPrizes();filter();$('prizes').lastElementChild.querySelector('input').focus()});
+$('sample').addEventListener('click',()=>{st.raw=SAMPLE;st.host='抽獎小幫手官方';st.act=st.act||'週年慶留言抽獎';if(st.prizes.length==1&&!st.prizes[0].name)st.prizes=[{name:'頭獎 無線耳機',q:1},{name:'貳獎 咖啡券',q:2}];save();load()});
+$('clear').addEventListener('click',()=>{st.raw='';$('raw').value='';save();filter()});
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\uFFFD')){try{t=new TextDecoder('big5').decode(buf)}catch(x){}}st.raw=t.replace(/^\uFEFF/,'');$('raw').value=st.raw;save();filter();toast(`已匯入 ${entries.length} 筆`);e.target.value=''});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x==b);renderList()});
+$('q').addEventListener('input',renderList);
+$('go').addEventListener('click',draw);
+$('fileBtn').addEventListener('click',()=>$('file').click());
+$('copy').addEventListener('click',()=>{if(!result)return;copy(`【${result.act}】得獎名單\n`+result.prizes.map(p=>`${p.name}：${p.w.map(w=>w.name).join('、')||'從缺'}`).join('\n')+`\n${$('proof').textContent}`)});
+$('copyCsv').addEventListener('click',()=>{if(!result)return;const q=s=>{s=String(s);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};copy('獎項,得獎者,留言\n'+result.prizes.flatMap(p=>p.w.map(w=>[p.name,w.name,w.text].map(q).join(','))).join('\n'))});
+$('histList').addEventListener('click',e=>{if(e.target.id=='hClr'){try{localStorage.removeItem('lh-hist')}catch(x){}renderHist()}});
+// 給 import.js 用：把匯入的名單寫進來源，並把主辦帳號加進排除名單
+window.LH={plat:()=>st.plat,setRaw(text,hostName){st.raw=text;if(hostName&&!list(st.host).includes(norm(hostName))){st.host=st.host?st.host+', '+hostName:hostName;st.f.fHost=true}save();load();toast(`已匯入 ${entries.length} 筆`)},toast};
+load();
+}
+</script>
+<script src="/import.js" defer></script>
+</body>
+</html>
