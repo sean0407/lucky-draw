@@ -44,3 +44,25 @@ test('sameSiteOk 只放行同網域或白名單', () => {
   assert.equal(sameSiteOk(req({}), ''), false);
   assert.equal(sameSiteOk(req({ origin: 'http://localhost:5173' }), 'http://localhost:5173'), true);
 });
+
+test('quotaExceeded 回 429', async () => {
+  const f = async () => ({ ok: false, status: 403, json: async () => ({ error: { errors: [{ reason: 'quotaExceeded' }] } }) });
+  await assert.rejects(fetchComments('dQw4w9WgXcQ', 'K', { fetchImpl: f }), { status: 429 });
+});
+
+test('限流：同一 IP 一分鐘第 6 次被擋', async () => {
+  const { limited } = await import('../api/youtube.js');
+  const ip = 'test-' + Math.random();
+  const t = 1_000_000;
+  for (let i = 0; i < 5; i++) assert.equal(limited(ip, t + i), false);
+  assert.equal(limited(ip, t + 10), true);
+  assert.equal(limited(ip, t + 61_000), false);
+});
+
+test('dev 伺服器擋路徑穿越', async () => {
+  const { safePath } = await import('../scripts/dev.mjs');
+  assert.ok(safePath('/index.html'));
+  assert.equal(safePath('/../package.json'), null);
+  assert.equal(safePath('/../public2/x'), null);
+  assert.equal(safePath('/../.env.local'), null);
+});

@@ -215,9 +215,9 @@ Kevin Wu,我要抽,2026-12-03 21:30
 const COLORS=['#c8102e','#e0701a','#127a4a','#1d5fa8','#7a3fb0','#a3195b','#0f7c86','#8a6a00'];
 const color=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))>>>0;return COLORS[h%COLORS.length]};
 
-let st={plat:'fb',raw:'',act:'',prizes:[{name:'',q:1}],f:{fHost:true,fDup:true,fKw:false,fTag:false,fTime:false,fBan:false,fWin:true},host:'',kw:'',tag:2,dl:'',ban:''};
+let st={plat:'fb',raw:'',act:'',prizes:[{name:'',q:1}],f:{fHost:true,fDup:true,fKw:false,fTag:false,fTime:false,fBan:false,fWin:true},host:'',kw:'',tag:2,dl:'',ban:'',hostIds:[]};
 let entries=[],ok=[],no=[],tab='ok',result=null,busy=false;
-try{const s=JSON.parse(localStorage.getItem('lh-state')||'null');if(s)st={...st,...s,f:{...st.f,...s.f}};if(!PL[st.plat])st.plat='fb';if(!Array.isArray(st.prizes)||!st.prizes.length)st.prizes=[{name:'',q:1}]}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('lh-state')||'null');if(s)st={...st,...s,f:{...st.f,...s.f}};if(!PL[st.plat])st.plat='fb';if(!Array.isArray(st.prizes)||!st.prizes.length)st.prizes=[{name:'',q:1}];if(!Array.isArray(st.hostIds))st.hostIds=[]}catch(e){}
 const save=()=>{try{localStorage.setItem('lh-state',JSON.stringify(st))}catch(e){}};
 
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>t.classList.remove('on'),1800)}
@@ -265,7 +265,7 @@ function filter(){
   const host=list(st.host),ban=list(st.ban),kw=list(st.kw),seen=new Set(),dl=st.dl?new Date(st.dl):null,f=st.f;
   for(const e of entries){
     const k=norm(e.name),dk=ukey(e);let r='';
-    if(f.fHost&&host.includes(k))r='主辦帳號';
+    if(f.fHost&&(host.includes(k)||e.id&&st.hostIds.includes(e.id)))r='主辦帳號';
     else if(f.fBan&&ban.includes(k))r='黑名單';
     else if(f.fKw&&kw.length&&!kw.some(w=>e.text.toLowerCase().includes(w)))r='未含關鍵字';
     else if(f.fTag&&[...e.tagSet].filter(x=>!host.includes(x)).length<Math.max(1,+st.tag||1))r=`標記 ${[...e.tagSet].filter(x=>!host.includes(x)).length} 人`;
@@ -294,7 +294,7 @@ function renderPrizes(){
 }
 function load(){
   $('raw').value=st.raw;$('act').value=st.act;$('host').value=st.host;$('kw').value=st.kw;$('tag').value=st.tag;$('dl').value=st.dl;$('ban').value=st.ban;
-  for(const k in st.f)$(k).checked=st.f[k];
+  for(const k in st.f)if($(k))$(k).checked=st.f[k];
   renderPlat();renderPrizes();filter();renderHist();
 }
 
@@ -340,13 +340,14 @@ async function draw(){
     }
   }
   const t=result.at;
+  saveHist(result);
   $('proof').textContent=`開獎時間 ${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()} ${t.toLocaleTimeString('zh-TW',{hour12:false})}・${result.plat}・符合資格 ${okN} 筆・不符合 ${noN} 筆`;
   $('reelInfo').textContent='開獎完成';
   }catch(err){toast('開獎中斷，請重試');$('reelInfo').textContent='開獎中斷'}
   finally{$('go').disabled=false;$('go').textContent='重新開獎';busy=false;for(const c of document.querySelectorAll('main .col'))c.inert=false}
-  try{const h=JSON.parse(localStorage.getItem('lh-hist')||'[]');h.unshift({act:result.act,at:+t,plat:result.plat,count:result.count,prizes:result.prizes.map(p=>({name:p.name,w:p.w.map(w=>w.name)}))});localStorage.setItem('lh-hist',JSON.stringify(h.slice(0,20)))}catch(e){}
   renderHist();$('resCard').scrollIntoView({behavior:still.matches?'auto':'smooth',block:'nearest'});
 }
+function saveHist(r){try{const h=JSON.parse(localStorage.getItem('lh-hist')||'[]');h.unshift({act:r.act,at:+r.at,plat:r.plat,count:r.count,prizes:r.prizes.map(p=>({name:p.name,w:p.w.map(w=>w.name)}))});localStorage.setItem('lh-hist',JSON.stringify(h.slice(0,20)))}catch(e){}}
 function renderHist(){
   let h=[];try{h=JSON.parse(localStorage.getItem('lh-hist')||'[]');if(!Array.isArray(h))h=[]}catch(e){}
   try{$('histList').innerHTML=h.length?h.map(r=>{const d=new Date(r.at);return `<p><b>${esc(r.act)}</b>（${esc(r.plat)}，${d.getMonth()+1}/${d.getDate()} ${d.toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit'})}，${r.count} 人參加）<br>${r.prizes.map(p=>esc(p.name)+'：'+esc(p.w.join('、')||'從缺')).join('<br>')}</p>`}).join('')+'<button class="btn s" id="hClr">清除紀錄</button>':'尚無紀錄'}catch(e){$('histList').textContent='紀錄格式異常'}
@@ -357,13 +358,13 @@ async function copy(txt){$('out').value=txt;try{await navigator.clipboard.writeT
 $('plat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.plat=b.dataset.k;if(st.plat=='ig'&&!st.f.fTag){st.f.fTag=true;$('fTag').checked=true}save();renderPlat();filter()});
 $('raw').addEventListener('input',()=>{st.raw=$('raw').value;save();filter()});
 $('act').addEventListener('input',()=>{st.act=$('act').value;save()});
-for(const k of ['host','kw','tag','dl','ban'])$(k).addEventListener('input',()=>{st[k]=$(k).value;save();filter()});
-for(const k in st.f)$(k).addEventListener('change',()=>{st.f[k]=$(k).checked;save();filter()});
+for(const k of ['host','kw','tag','dl','ban'])$(k).addEventListener('input',()=>{st[k]=$(k).value;if(k=='host'&&!st.host.trim())st.hostIds=[];save();filter()});
+for(const k in st.f)$(k)?.addEventListener('change',()=>{st.f[k]=$(k).checked;save();filter()});
 $('prizes').addEventListener('input',e=>{const t=e.target;if(t.dataset.i==null)return;st.prizes[+t.dataset.i][t.dataset.k]=t.dataset.k=='q'?Math.min(500,Math.max(1,parseInt(t.value)||1)):t.value;save();filter()});
 $('prizes').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;st.prizes.splice(+b.dataset.del,1);save();renderPrizes();filter()});
 $('addP').addEventListener('click',()=>{st.prizes.push({name:'',q:1});save();renderPrizes();filter();$('prizes').lastElementChild.querySelector('input').focus()});
 $('sample').addEventListener('click',()=>{st.raw=SAMPLE;st.host='抽獎小幫手官方';st.act=st.act||'週年慶留言抽獎';if(st.prizes.length==1&&!st.prizes[0].name)st.prizes=[{name:'頭獎 無線耳機',q:1},{name:'貳獎 咖啡券',q:2}];save();load()});
-$('clear').addEventListener('click',()=>{st.raw='';$('raw').value='';save();filter()});
+$('clear').addEventListener('click',()=>{st.raw='';st.hostIds=[];$('raw').value='';save();filter()});
 $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\uFFFD')){try{t=new TextDecoder('big5').decode(buf)}catch(x){}}st.raw=t.replace(/^\uFEFF/,'');$('raw').value=st.raw;save();filter();toast(`已匯入 ${entries.length} 筆`);e.target.value=''});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;for(const x of document.querySelectorAll('.tabs button'))x.setAttribute('aria-selected',x==b);renderList()});
 $('q').addEventListener('input',renderList);
@@ -373,7 +374,12 @@ $('copy').addEventListener('click',()=>{if(!result)return;copy(`【${result.act}
 $('copyCsv').addEventListener('click',()=>{if(!result)return;const q=s=>{s=String(s);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};copy('獎項,得獎者,留言\n'+result.prizes.flatMap(p=>p.w.map(w=>[p.name,w.name,w.text].map(q).join(','))).join('\n'))});
 $('histList').addEventListener('click',e=>{if(e.target.id=='hClr'){try{localStorage.removeItem('lh-hist')}catch(x){}renderHist()}});
 // 給 import.js 用：把匯入的名單寫進來源，並把主辦帳號加進排除名單
-window.LH={plat:()=>st.plat,setRaw(text,hostName){st.raw=text;if(hostName&&!list(st.host).includes(norm(hostName))){st.host=st.host?st.host+', '+hostName:hostName;st.f.fHost=true}save();load();toast(`已匯入 ${entries.length} 筆`)},toast};
+window.LH={plat:()=>st.plat,toast,
+  // 開獎中不接受匯入；host = {name,id} 會自動加進排除主辦帳號
+  setRaw(text,host){if(busy)return false;st.raw=text;
+    if(host?.id&&!st.hostIds.includes(host.id))st.hostIds=[...st.hostIds,host.id].slice(-20);
+    if(host?.name&&!/[,，、;；]/.test(host.name)&&!list(st.host).includes(norm(host.name)))st.host=st.host?st.host+', '+host.name:host.name;
+    if(host)st.f.fHost=true;save();load();return true}};
 load();
 }
 </script>
