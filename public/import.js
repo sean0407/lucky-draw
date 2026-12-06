@@ -19,6 +19,7 @@
     return n;
   };
   const note = t => el('p', { class: 'meta' }, t);
+  const put = (...n) => box.append(...n.filter(Boolean)); // 略過空的狀態列
 
   async function config() {
     if (S.cfg) return S.cfg;
@@ -199,23 +200,23 @@
     if (plat !== S.plat) return; // 等設定時又換了平台，交給較新的 render
     box.replaceChildren();
     const status = S.status ? el('p', { class: 'meta', role: 'status' }, S.status) : null;
-    if (S.loading) return box.append(note(S.loading + '…'));
-    if (plat === 'th') return box.append(note('Threads 一鍵匯入還沒開放，請先把回覆名單貼到下方。'));
+    if (S.loading) return put(note(S.loading + '…'));
+    if (plat === 'th') return put(note('Threads 一鍵匯入還沒開放，請先把回覆名單貼到下方。'));
     if (plat === 'yt') {
-      if (!cfg.youtube) return box.append(note('網站管理員還沒設定 YouTube API 金鑰，暫時只能貼上留言。'));
+      if (!cfg.youtube) return put(note('網站管理員還沒設定 YouTube API 金鑰，暫時只能貼上留言。'));
       const inp = el('input', { type: 'text', id: 'ytUrl', placeholder: '貼上 YouTube 影片網址', 'aria-label': 'YouTube 影片網址' });
       const go = el('button', { class: 'btn p', on: { click: () => inp.value.trim() ? run('正在讀取 YouTube 留言', g => grabYoutube(inp.value.trim(), g))() : window.LH.toast('請先貼上影片網址') } }, '抓留言');
-      return box.append(el('div', { class: 'row' }, inp, go), status);
+      return put(el('div', { class: 'row' }, inp, go), status);
     }
     // fb / ig
-    if (!cfg.fbAppId) return box.append(note('網站管理員還沒設定 Facebook App，暫時只能貼上留言或匯入 CSV。'));
+    if (!cfg.fbAppId) return put(note('網站管理員還沒設定 Facebook App，暫時只能貼上留言或匯入 CSV。'));
     if (!S.sdkFailed) loadSdk(cfg.fbAppId, cfg.graphVersion).catch(() => {}); // 先載好，點登入時才不會被擋彈出視窗
     const loginBtn = text => el('button', { class: 'btn p', on: { click: () => { S.sdkFailed = false; run('等待 Facebook 登入', () => login(plat))(); } } }, text);
-    if (!S.token) return box.append(el('div', { class: 'row' }, loginBtn(plat === 'ig' ? '用 Facebook 登入（讀取 IG）' : '登入 Facebook')), status);
+    if (!S.token) return put(el('div', { class: 'row' }, loginBtn(plat === 'ig' ? '用 Facebook 登入（讀取 IG）' : '登入 Facebook')), status);
     const who = el('div', { class: 'row who' }, `已登入：${S.user}`, el('button', { class: 'btn s', on: { click: logout } }, '登出'));
-    if (plat === 'ig' && S.kind !== 'ig') return box.append(who, note('目前的登入沒有 Instagram 權限，請再授權一次。'), el('div', { class: 'row' }, loginBtn('授權讀取 Instagram')), status);
+    if (plat === 'ig' && S.kind !== 'ig') return put(who, note('目前的登入沒有 Instagram 權限，請再授權一次。'), el('div', { class: 'row' }, loginBtn('授權讀取 Instagram')), status);
     const pages = plat === 'ig' ? S.pages.filter(p => p.instagram_business_account) : S.pages;
-    if (!pages.length) return box.append(who, note(plat === 'ig' ? '你管理的粉專都沒有連結 IG 專業帳號。' : '沒有可管理的粉專。'), status);
+    if (!pages.length) return put(who, note(plat === 'ig' ? '你管理的粉專都沒有連結 IG 專業帳號。' : '沒有可管理的粉專。'), status);
     const selPage = el('select', { 'aria-label': plat === 'ig' ? 'IG 帳號' : '粉絲專頁', on: { change: e => { S.page = e.target.value; run('正在讀取貼文', () => loadPosts(plat))(); } } },
       el('option', { value: '' }, plat === 'ig' ? '選擇 IG 帳號' : '選擇粉絲專頁'),
       pages.map(p => el('option', { value: p.id, selected: p.id === S.page }, plat === 'ig' ? '@' + (p.instagram_business_account.username || p.name) : p.name)));
@@ -224,7 +225,7 @@
       S.posts.map(p => el('option', { value: p.id, selected: p.id === S.post }, p.label)));
     const rep = el('label', { class: 'row who' }, el('input', { type: 'checkbox', checked: S.replies, on: { change: e => { S.replies = e.target.checked; } } }), '包含留言底下的回覆');
     const go = el('button', { class: 'btn p', disabled: !S.post, on: { click: run('正在匯入留言', g => grab(plat, g)) } }, '抓留言');
-    box.append(who, el('div', { class: 'row' }, selPage), el('div', { class: 'row' }, selPost), el('div', { class: 'row' }, rep, go), status);
+    put(who, el('div', { class: 'row' }, selPage), el('div', { class: 'row' }, selPost), el('div', { class: 'row' }, rep, go), status);
   }
 
   window.LHImport = { render: p => render(p) };
