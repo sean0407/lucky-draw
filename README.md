@@ -42,3 +42,7 @@ Google Cloud Console 啟用 YouTube Data API v3，建立 API 金鑰並限制只�
 - **Vercel Firewall 速率限制**：`/api/youtube` 每個 IP 每分鐘 5 次左右。程式內的 Referer 檢查與記憶體限流只是第一道防線，擋不住偽造標頭或多個執行個體。
 - **Google Cloud**：金鑰只允許 YouTube Data API v3，並設每日配額上限與用量警示。
 - `/api/youtube` 成功結果在 CDN 快取 5 分鐘，同一支影片重複查詢不再花配額。
+
+## 部署
+
+Vercel 專案已連到這個 GitHub repo：push 到 `main` 會自動部署正式版，其他分支會產生預覽網址。commit 作者 email 要用 GitHub 帳號認得的 email（本 repo 設為 GitHub noreply），否則 Vercel 會擋下部署。
