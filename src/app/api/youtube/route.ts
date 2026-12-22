@@ -2,7 +2,6 @@ import { hasDb } from '@/lib/db';
 import { ApiError, handle, ipOf, json, limitKey, netOf, rateLimit, sameSite } from '@/lib/http';
 import { fetchComments, parseVideoId, YtError } from '@/lib/youtube';
 
-export const maxDuration = 60;
 // 沒有資料庫時退回單一執行個體的記憶體限流
 const hits = new Map<string, number[]>();
 function memoryLimit(req: Request, now = Date.now()) {

@@ -246,11 +246,15 @@ export type OwnerCampaign = { id: string; slug: string; title: string; organizer
 // 兌獎進度只有主辦方看得到，不影響開獎結果
 export type Handling = 'contacted' | 'replied' | 'sent';
 export async function setHandling(id: string, ws: string, prize: string, h: string, status: string) {
-  const c = await owned(id, ws), sql = db();
-  if (c.purged_at) throw new ApiError(409, 'purged');
-  if (!['', 'contacted', 'replied', 'sent'].includes(status) || !activeWinners((await sql`select seq, spec, result from draws where campaign_id = ${id} order by seq`) as any, prize).includes(h)) throw new ApiError(409, 'replaceStale');
-  if (!status) await sql`delete from winner_status where campaign_id = ${id} and prize = ${prize} and h = ${h}`;
-  else await sql`insert into winner_status ${sql({ campaign_id: id, prize, h, status })} on conflict (campaign_id, prize, h) do update set status = excluded.status, updated_at = now()`;
+  // 鎖住活動再確認資格：和刪除個資、重抽互斥，不會把剛刪掉的紀錄寫回來
+  await db().begin(async t => {
+    const tx = t as unknown as postgres.Sql, c = await owned(id, ws, tx, true);
+    if (c.purged_at) throw new ApiError(409, 'purged');
+    if (!['', 'contacted', 'replied', 'sent'].includes(status) || !activeWinners((await tx`select seq, spec, result from draws where campaign_id = ${id} order by seq`) as any, prize).includes(h)) throw new ApiError(409, 'replaceStale');
+    if (!(await tx`select 1 from participants where campaign_id = ${id} and h = ${h} and name is not null`).length) throw new ApiError(409, 'purged');
+    if (!status) await tx`delete from winner_status where campaign_id = ${id} and prize = ${prize} and h = ${h}`;
+    else await tx`insert into winner_status ${tx({ campaign_id: id, prize, h, status })} on conflict (campaign_id, prize, h) do update set status = excluded.status, updated_at = now()`;
+  });
 }
 export type Contact = { code: string; email: string; answers: string[] };
 export async function ownerCampaign(id: string, ws: string): Promise<OwnerCampaign> {
@@ -264,7 +268,7 @@ export async function ownerCampaign(id: string, ws: string): Promise<OwnerCampai
   const contacts = won.length ? Object.fromEntries((await sql`select p.h, s.code, s.email, s.answers from participants p join signups s on p.person_key = 'form#' || s.id where p.campaign_id = ${id} and s.campaign_id = ${id} and p.h in ${sql(won)}`).map(r => [r.h, { code: r.code, email: r.email, answers: r.answers }])) : {};
   const [{ n }] = await sql`select count(*)::int as n from participants where campaign_id = ${id}`;
   const used = c.status === 'draft' && (await sql`select 1 from signups where campaign_id = ${id} limit 1`).length > 0;
-  const handling = Object.fromEntries((await sql`select prize, h, status from winner_status where campaign_id = ${id}`).map(r => [wonKey(r.prize, r.h), r.status as Handling]));
+  const handling = Object.fromEntries((await sql`select prize, h, status from winner_status where campaign_id = ${id}`).filter(r => activeWinners(draws as any, r.prize).includes(r.h)).map(r => [wonKey(r.prize, r.h), r.status as Handling]));
   return { brand: await brandOf(ws), handling, page: { ...EMPTY_PAGE, ...c.page }, open: c.page_open, pageRev: c.page_rev, closesAt: c.closes_at?.toISOString() ?? null, retentionDays: c.retention_days, image: Boolean(c.image), site: process.env.APP_URL?.replace(/\/$/, '') || null, purged: Boolean(c.purged_at), ...datesOf(c, used), id, slug: c.slug, title: c.title, organizer: c.organizer, prizes: c.prizes, rules: c.rules, partial: c.partial, importedAt: c.social_at?.toISOString() ?? null, status: c.status, entries: c.status === 'draft' ? await loadEntries(sql, id) : [], excluded: c.excluded, version: c.version, people: n, draws: draws.map(d => ({ ...d, names, contacts })) };
 }
 

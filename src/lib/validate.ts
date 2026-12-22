@@ -80,11 +80,11 @@ export function cleanPage(v: any): PageInput {
   const page: Page = {
     intro: str(v?.intro, L.intro, 'fieldLong'), terms: str(v?.terms, L.terms, 'fieldLong'), contact: str(v?.contact, 254, 'fieldLong'),
     invite: Number(v?.invite ?? 0),
-    links: (Array.isArray(v?.links) ? v.links : []).map((x: any) => ({ label: str(x?.label, 30, 'fieldLong'), url: link(x?.url) })).filter((x: any) => x.label || x.url),
+    links: (Array.isArray(v?.links) ? v.links : []).map((x: any) => ({ id: /^[a-z0-9]{8}$/.test(x?.id) ? x.id : '', label: str(x?.label, 30, 'fieldLong'), url: link(x?.url) })).filter((x: any) => x.label || x.url),
     fields: f.map((x: any) => ({ label: str(x?.label, L.title, 'fieldLong'), required: x?.required === true })).filter((x: any) => x.label),
   };
   if (!Number.isInteger(page.invite) || page.invite < 0 || page.invite > L.invite) throw new InvalidInput('invalid');
-  if (page.links.length > L.links || page.links.some(x => !x.label || !x.url)) throw new InvalidInput('links');
+  if (page.links.length > L.links || new Set(page.links.map(x => x.id)).size < page.links.length || page.links.some(x => !x.id || !x.label || !x.url)) throw new InvalidInput('links');
   const retentionDays = Number(v?.retentionDays), closesAt = date(v?.closesAt), open = v?.open === true;
   if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) throw new InvalidInput('retention');
   if (page.contact && !EMAIL.test(page.contact)) throw new InvalidInput('contact');
@@ -99,7 +99,7 @@ export function cleanPage(v: any): PageInput {
 export type SignupInput = { name: string; email: string; emailKey: string; answers: string[]; rev: number; ref: string | null };
 // 同一個信箱的常見變形（大小寫、+標籤、Gmail 的點）視為同一人
 export function emailKey(email: string): string {
-  const [user, host] = [email.slice(0, email.lastIndexOf('@')), email.slice(email.lastIndexOf('@') + 1)].map(x => x.normalize('NFKC').toLowerCase());
+  const [user, host] = [email.slice(0, email.lastIndexOf('@')), email.slice(email.lastIndexOf('@') + 1)].map(x => x.normalize('NFKC').toLowerCase().replace(/\.+$/, ''));
   const u = user.split('+')[0] || user;
   return ['gmail.com', 'googlemail.com'].includes(host) ? `${u.replace(/\./g, '')}@gmail.com` : `${u}@${host}`;
 }

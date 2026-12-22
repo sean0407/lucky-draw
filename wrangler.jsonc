@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lucky-draw",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "App" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["App"] }],
+  "triggers": { "crons": ["0 19 * * *"] },
+  "observability": { "enabled": true },
+  // 金鑰用 wrangler secret put 設定，不寫在這裡
+  "vars": { "DEPLOYED": "1", "CAMPAIGNS_ENABLED": "1" }
+}

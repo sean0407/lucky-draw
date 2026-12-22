@@ -9,7 +9,7 @@ export const LINK_MINUTES = 15;
 export const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 export function appUrl(): string {
   // 上線時漏設要直接看到錯誤，不能悄悄寄出 localhost 的連結
-  if (!process.env.APP_URL && process.env.VERCEL) throw new Error('APP_URL missing');
+  if (!process.env.APP_URL && process.env.DEPLOYED) throw new Error('APP_URL missing');
   return process.env.APP_URL || 'http://localhost:5173';
 }
 

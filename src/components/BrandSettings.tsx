@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState, type CSSProperties } from 'react';
 import { themeVars, type Brand } from '@/lib/color';
+import { logo as shrinkLogo } from './shrink';
 import { call, errText, useApp } from './ui';
 
 export function BrandSettings({ initial }: { initial: Brand }) {
@@ -8,8 +9,9 @@ export function BrandSettings({ initial }: { initial: Brand }) {
   async function run(f: () => Promise<Brand>) { setBusy(true); setErr(''); try { const x = await f(); setB(x); if (x.color) setColor(x.color); toast(t.savedState); } catch (e) { setErr(errText(t, e)); } finally { setBusy(false); } }
   async function logo(f: File | undefined) {
     if (!f) return;
-    if (f.size > 600_000) return setErr(t.errors.logo);
-    await run(async () => { const r = await fetch('/api/brand/logo', { method: 'PUT', body: f }).catch(() => null), j = await r?.json().catch(() => null); if (!r?.ok) { setErr(''); throw Object.assign(new Error(), { code: j?.error }); } return j; });
+    const b = await shrinkLogo(f).catch(() => null);
+    if (!b) return setErr(t.errors.image);
+    await run(async () => { const r = await fetch('/api/brand/logo', { method: 'PUT', body: b }).catch(() => null), j = await r?.json().catch(() => null); if (!r?.ok) throw Object.assign(new Error(), { code: j?.error }); return j; });
   }
   return <details className="fold brand"><summary>{t.brandTitle}<small>{t.brandHint}</small></summary>
     <div className="field"><label htmlFor="bc">{t.brandColor}</label><div className="row"><input id="bc" type="color" value={color} onChange={e => setColor(e.target.value)} /><button type="button" className="btn" disabled={busy || color === b.color} onClick={() => run(() => call('/api/brand', 'PUT', { color }))}>{t.brandSave}</button>{b.color && <button type="button" className="btn quiet" disabled={busy} onClick={() => run(async () => { const x = await call<Brand>('/api/brand', 'PUT', { color: null }); setColor('#c2102d'); return x; })}>{t.brandReset}</button>}</div><small>{t.brandColorHint}</small></div>

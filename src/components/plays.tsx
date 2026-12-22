@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from './ui';
 
 // 四種開獎演出。得獎者在進場前就已經決定，這裡只負責演到 winner 為止，然後呼叫 onDone
@@ -60,7 +60,7 @@ export function Wheel({ pool, winner, ms, onDone }: P) {
 // 刮刮樂：刮開六成就整片掀開；也可以直接按按鈕（鍵盤也能用）
 export function Scratch({ winner, onDone }: P) {
   const { t } = useApp(), ref = useRef<HTMLCanvasElement>(null), [open, setOpen] = useState(false), last = useRef<[number, number] | null>(null), cells = useRef(new Set<number>());
-  useEffect(() => {
+  useLayoutEffect(() => { // 遮罩要在畫面出現前就蓋好，不能先露出名字
     const c = ref.current!, x = c.getContext('2d')!, r = c.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1);
     c.width = r.width * k; c.height = r.height * k; x.scale(k, k);
     const g = x.createLinearGradient(0, 0, r.width, r.height); g.addColorStop(0, '#d9d9de'); g.addColorStop(0.5, '#a9a9b2'); g.addColorStop(1, '#cfcfd6'); x.fillStyle = g; x.fillRect(0, 0, r.width, r.height);
@@ -75,7 +75,7 @@ export function Scratch({ winner, onDone }: P) {
     for (let i = 0; i <= 8; i++) { const cx = q[0] + ((p[0] - q[0]) * i) / 8, cy = q[1] + ((p[1] - q[1]) * i) / 8; for (const d of [-16, 0, 16]) { const a = Math.floor((cx / r.width) * 12), b = Math.floor(((cy + d) / r.height) * 5); if (a >= 0 && a < 12 && b >= 0 && b < 5) cells.current.add(a + b * 12); } }
     if (cells.current.size > 36) setOpen(true);
   };
-  return <div className="scratch"><div className="window tall"><div className="under">{open ? winner : <span aria-hidden="true">{winner}</span>}</div><canvas ref={ref} className={open ? 'off' : ''} aria-hidden="true" onPointerDown={e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} move(e); }} onPointerMove={move} onPointerUp={() => { last.current = null; }} /></div><button type="button" className="ghost" disabled={open} onClick={() => setOpen(true)}>{t.scratchOpen}</button></div>;
+  return <div className="scratch"><div className="window tall"><div className="under">{open ? winner : <span aria-hidden="true">{winner}</span>}</div><canvas ref={ref} className={open ? 'off' : ''} aria-hidden="true" onPointerDown={e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} move(e); }} onPointerMove={move} onPointerUp={() => { last.current = null; }} /></div><button type="button" className="ghost" aria-disabled={open} onClick={() => setOpen(true)}>{t.scratchOpen}</button></div>;
 }
 
 export function Confetti() {

@@ -1,22 +1,15 @@
 'use client';
-import { toBlob } from './canvas';
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import type { Dates, OwnerCampaign } from '@/lib/campaigns';
 import type { Signup } from '@/lib/signups';
 import type { Page } from '@/lib/types';
+import { photo } from './shrink';
 import { call, download, errText, showCode, Time, toCsv, useApp, useCopy } from './ui';
 
+// 每個連結固定一個代碼，改順序或刪掉前面的連結，點擊數也不會算錯
+const linkId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('');
 const local = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-// 縮到最長邊 1600 再上傳，相片裡的拍攝位置等資訊也會一併去掉
-async function shrink(f: File): Promise<Blob> {
-  const b = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement('canvas');
-  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
-  const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
-  for (const q of [0.86, 0.7, 0.5]) { const o = toBlob(c, 'image/jpeg', q); if (o.size < 590_000) return o; }
-  throw new Error('image');
-}
-
 export function PageSettings({ c, onSaved, before, title, organizer, prizes }: { c: OwnerCampaign; onSaved: (x: { open: boolean; fields: Page['fields']; links: Page['links']; dates: Dates }) => void; before: () => Promise<unknown>; title: string; organizer: string; prizes: string[] }) {
   const { t, locale, toast } = useApp();
   const [p, setP] = useState<Page>(c.page), [closes, setCloses] = useState(local(c.closesAt)), [days, setDays] = useState(String(c.retentionDays)), [open, setOpen] = useState(c.open), [image, setImage] = useState(c.image), [ver, setVer] = useState(c.pageRev);
@@ -43,7 +36,7 @@ export function PageSettings({ c, onSaved, before, title, organizer, prizes }: {
     if (!f) return;
     setBusy(true); setErr('');
     try {
-      const b = await shrink(f).catch(() => null);
+      const b = await photo(f).catch(() => null);
       if (!b) return setErr(t.errors.image);
       const r = await fetch(`/api/campaigns/${c.id}/image`, { method: 'PUT', body: b });
       if (!r.ok) return setErr(t.errors[(await r.json().catch(() => ({}))).error] ?? t.errors.server);
@@ -65,8 +58,8 @@ export function PageSettings({ c, onSaved, before, title, organizer, prizes }: {
       <label className="check"><input type="checkbox" checked={p.invite > 0} onChange={e => edit({ invite: e.target.checked ? 3 : 0 })} /><span>{t.inviteOn}<small>{t.inviteHint}</small></span></label>
       {p.invite > 0 && <><p className="warn note">{t.inviteWarn}</p><div className="field"><label htmlFor="pv">{t.inviteCap}</label><input id="pv" type="number" min={1} max={10} value={p.invite} onChange={e => edit({ invite: Math.max(1, Math.min(10, Math.floor(+e.target.value) || 1)) })} /></div></>}
       <span className="lab">{t.linksTitle}</span><small>{t.linksHint}</small>
-      {p.links.map((l, i) => <div className="linkrow" key={i}><input type="text" maxLength={30} value={l.label} placeholder={t.linkLabelPh} aria-label={t.linkName(i + 1)} onChange={e => edit({ links: p.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} /><input type="url" maxLength={500} value={l.url} placeholder="https://" aria-label={t.linkUrl(i + 1)} onChange={e => edit({ links: p.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} /><button type="button" className="x" aria-label={`${t.remove} ${t.linkName(i + 1)}`} onClick={() => edit({ links: p.links.filter((_, j) => j !== i) })}>×</button></div>)}
-      {p.links.length < 4 && <button type="button" className="btn" onClick={() => edit({ links: [...p.links, { label: '', url: '' }] })}>{t.addLink}</button>}
+      {p.links.map((l, i) => <div className="linkrow" key={l.id}><input type="text" maxLength={30} value={l.label} placeholder={t.linkLabelPh} aria-label={t.linkName(i + 1)} onChange={e => edit({ links: p.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} /><input type="url" maxLength={500} value={l.url} placeholder="https://" aria-label={t.linkUrl(i + 1)} onChange={e => edit({ links: p.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} /><button type="button" className="x" aria-label={`${t.remove} ${t.linkName(i + 1)}`} onClick={() => edit({ links: p.links.filter((_, j) => j !== i) })}>×</button></div>)}
+      {p.links.length < 4 && <button type="button" className="btn" onClick={() => edit({ links: [...p.links, { id: linkId(), label: '', url: '' }] })}>{t.addLink}</button>}
     </fieldset>
     <div className="field"><label htmlFor="pt">{t.termsTitle}</label><textarea id="pt" maxLength={5000} value={p.terms} onChange={e => edit({ terms: e.target.value })} aria-describedby="pt-hint" /><small id="pt-hint">{t.termsHint}</small>{!p.terms && <button type="button" className="btn" onClick={() => edit({ terms: t.termsTemplate(title || t.untitled, organizer || t.orgLabel, prizes, closes.replace('T', ' '), p.invite) })}>{t.termsFill}</button>}</div>
     <p className="warn" role="alert">{err}</p>

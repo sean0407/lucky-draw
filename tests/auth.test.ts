@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,19 +25,20 @@ import { GET, POST } from '@/app/api/auth/[...all]/route';
 
 let jar = '';
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ cookie: jar }) }));
-const URL0 = 'http://localhost:5999', dir = mkdtempSync(path.join(tmpdir(), 'ld-auth-')), mail = path.join(dir, 'mail');
+const URL0 = 'http://localhost:5999', dir = mkdtempSync(path.join(tmpdir(), 'ld-auth-')), SINK = 'http://localhost:5998', inbox: string[] = [];
+const sink = createServer((q, s) => { const a: Buffer[] = []; q.on('data', x => a.push(x)); q.on('end', () => { inbox.push(Buffer.concat(a).toString()); s.end(); }); });
 let pg: ReturnType<typeof startPg>;
 beforeAll(async () => {
   pg = startPg(path.join(dir, 'data'), 54392);
-  Object.assign(process.env, { DATABASE_URL: pg.url, CAMPAIGNS_ENABLED: '1', APP_URL: URL0, BETTER_AUTH_SECRET: 'test-only-7f3a9c1e5b8d2046aa91c37e60fd4b28', MAIL_FILE: mail, GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsecret' });
-  await migrate(pg.url);
+  Object.assign(process.env, { DATABASE_URL: pg.url, CAMPAIGNS_ENABLED: '1', APP_URL: URL0, BETTER_AUTH_SECRET: 'test-only-7f3a9c1e5b8d2046aa91c37e60fd4b28', MAIL_SINK: SINK, GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsecret' });
+  await migrate(pg.url); await new Promise<void>(r => sink.listen(5998, 'localhost', r));
 });
-afterAll(async () => { await db().end(); await (auth().options.database as any).end(); pg?.stop(); });
+afterAll(async () => { await db().end(); await (auth().options.database as any).end(); pg?.stop(); sink.close(); });
 afterEach(async () => { vi.unstubAllGlobals(); await db()`delete from rate_limits`; });
 
 const req = (p: string, o: RequestInit & { headers?: Record<string, string> } = {}) => new Request(URL0 + p, { ...o, headers: { host: 'localhost:5999', origin: URL0, 'content-type': 'application/json', ...o.headers } });
 const ask = (b: object, h = {}) => login(req('/api/login', { method: 'POST', body: JSON.stringify(b), headers: h }));
-const lastMail = () => JSON.parse(readFileSync(mail, 'utf8').trim().split('\n').at(-1)!);
+const lastMail = () => JSON.parse(inbox.at(-1)!);
 const linkOf = (m: { text: string }) => new URL(m.text.match(/http\S+/)![0]);
 const cookies = (r: Response) => r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
 const session = (cookie: string) => auth().api.getSession({ headers: new Headers({ cookie }) });
@@ -82,12 +84,12 @@ it('別的網站不能把人導進另一個帳號：沒有 GET 登入、跨站 P
 
 it('寄信失敗時，紀錄裡沒有收件人與連結', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  process.env.MAIL_FILE = dir; // 寫入資料夾一定失敗
+  process.env.MAIL_SINK = 'http://localhost:1'; // 連不上
   try {
     expect((await ask({ email: 'secret-person@example.test' })).status).toBeGreaterThanOrEqual(500);
     expect(log.mock.calls.length).toBeGreaterThan(0);
     expect(log.mock.calls.map(c => c.map(String).join(' ')).join()).not.toMatch(/secret-person|token/);
-  } finally { process.env.MAIL_FILE = mail; log.mockRestore(); }
+  } finally { process.env.MAIL_SINK = SINK; log.mockRestore(); }
 });
 
 it('登入後只能回站內網址', async () => {

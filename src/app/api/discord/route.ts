@@ -2,7 +2,6 @@ import { authed } from '@/lib/api';
 import { disconnect, discordOn, listGuilds, look, posters, reactors } from '@/lib/discord';
 import { ApiError, body, json, limitKey } from '@/lib/http';
 
-export const maxDuration = 60;
 export const GET = (req: Request) => authed(req, async ws => json({ on: discordOn(), guilds: discordOn() ? await listGuilds(ws) : [] }));
 export const POST = (req: Request) => authed(req, async ws => {
   const b = await body(req, 3000);

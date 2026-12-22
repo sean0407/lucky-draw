@@ -20,13 +20,14 @@ async function forget(tx: postgres.Sql, id: string, which: ReturnType<postgres.S
   const gone = await tx`update participants set name = null, lookup = null, salt = null, person_key = null, code = null, label = null, label_nonce = null where campaign_id = ${id} and ${which} returning h`;
   if (!gone.length) return;
   const hs = new Set(gone.map(x => x.h as string));
+  await tx`delete from winner_status where campaign_id = ${id} and h in ${tx([...hs])}`;
   for (const d of await tx`select id, labels from draws where campaign_id = ${id} and labels is not null for update`) {
     const keep = Object.entries(d.labels).filter(([h]) => !hs.has(h));
     if (keep.length < Object.keys(d.labels).length) await tx`update draws set labels = ${keep.length ? tx.json(Object.fromEntries(keep) as any) : null} where id = ${d.id}`;
   }
 }
 export async function purge(tx: postgres.Sql, id: string) {
-  await tx`delete from signups where campaign_id = ${id}`; await tx`delete from entries where campaign_id = ${id}`; await tx`delete from page_versions where campaign_id = ${id}`; await tx`delete from winner_status where campaign_id = ${id}`;
+  await tx`delete from signups where campaign_id = ${id}`; await tx`delete from entries where campaign_id = ${id}`; await tx`delete from page_versions where campaign_id = ${id}`;
   await forget(tx, id, tx`true`);
   await tx`update campaigns set purged_at = clock_timestamp(), page = '{}', page_open = false, image = null, social_at = null, save_id = null, rules = rules || '{"hosts":[],"block":[]}' where id = ${id}`;
 }

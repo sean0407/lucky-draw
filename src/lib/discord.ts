@@ -5,7 +5,7 @@ import { db } from './db';
 import { ApiError } from './http';
 
 // 測試用的假 Discord 只能是本機網址，設錯時權杖也不會送到別的地方；其他情況一律連 discord.com
-const site = () => (!process.env.VERCEL && /^http:\/\/localhost:\d+$/.exec(process.env.DISCORD_MOCK ?? '')?.[0]) || 'https://discord.com';
+const site = () => (!process.env.DEPLOYED && /^http:\/\/localhost:\d+$/.exec(process.env.DISCORD_MOCK ?? '')?.[0]) || 'https://discord.com';
 const api = () => site() + '/api/v10';
 export const discordOn = () => Boolean(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET && process.env.DISCORD_BOT_TOKEN);
 const need = () => { if (!discordOn()) throw new ApiError(503, 'discordOff'); };

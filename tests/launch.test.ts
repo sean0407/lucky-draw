@@ -12,6 +12,7 @@ import { contrast, theme } from '@/lib/color';
 import { db } from '@/lib/db';
 import { disposable } from '@/lib/disposable';
 import { roundTime } from '@/lib/drand';
+import { cleanJpeg, cleanPng } from '@/lib/image';
 import { planOf } from '@/lib/plan';
 import { solve, solved } from '@/lib/pow';
 import * as R from '@/lib/retention';
@@ -63,6 +64,7 @@ it('邀請加碼：移除假報名後，加碼跟著扣回；沒開放時不加�
   const c = await opened({ invite: 5 }), a = await S.signUp(c.slug, one('a', c.rev));
   await S.signUp(c.slug, one('fake', c.rev, { ref: a.share }));
   await R.removeSignups(c.id, ws, (await S.listSignups(c.id, ws))!.filter(x => x.name === '報名者fake').map(x => x.id));
+  const z = await opened({ invite: 2 }); await S.signUp(z.slug, one('q', z.rev)); await R.removeSignups(z.id, ws, (await S.listSignups(z.id, ws))!.map(x => x.id)); expect(await err(S.savePage(z.id, ws, pageIn({ invite: 5 })))).toBe('inviteUsed'); // 全部移除後也不能改規則
   await drawn(c.id); expect((await C.publicCampaign(c.slug))!.tickets.map(t => t.w)).toEqual([1]);
   vi.useRealTimers();
   const d = await opened(), b = await S.signUp(d.slug, one('b', d.rev)); await S.signUp(d.slug, one('c', d.rev, { ref: b.share }));
@@ -75,9 +77,9 @@ it('邀請代碼只在同一個活動有效；有人報名後不能改加碼規�
   await S.signUp(d.slug, one('b', d.rev, { ref: a.share })); expect((await sql`select ref from signups where campaign_id = ${d.id}`)[0].ref).toBeNull();
   expect(await err(S.savePage(c.id, ws, pageIn({ invite: 0 })))).toBe('inviteUsed'); expect(await err(S.savePage(c.id, ws, pageIn({ invite: 3 })))).toBe('ok');
   for (const x of [-1, 11, 1.5]) expect(() => pageIn({ invite: x })).toThrow('invalid');
-  for (const url of ['javascript:alert(1)', 'http://x.test', 'https://user@evil.test', 'x']) expect(() => pageIn({ links: [{ label: '官網', url }] }), url).toThrow('links');
-  expect(() => pageIn({ links: [{ label: '', url: 'https://x.test' }] })).toThrow('links');
-  expect(pageIn({ links: [{ label: '官網', url: 'https://x.test' }, { label: '', url: '' }] }).page.links).toEqual([{ label: '官網', url: 'https://x.test/' }]);
+  for (const url of ['javascript:alert(1)', 'http://x.test', 'https://user@evil.test', 'x']) expect(() => pageIn({ links: [{ id: 'aaaaaaaa', label: '官網', url }] }), url).toThrow('links');
+  expect(() => pageIn({ links: [{ id: 'aaaaaaaa', label: '', url: 'https://x.test' }] })).toThrow('links');
+  expect(pageIn({ links: [{ id: 'aaaaaaaa', label: '官網', url: 'https://x.test' }, { label: '', url: '' }] }).page.links).toEqual([{ id: 'aaaaaaaa', label: '官網', url: 'https://x.test/' }]);
 });
 
 it('防灌水：沒算題目、答案重複用、別的活動的題目、過期、竄改都不能報名；拋棄式信箱會擋', async () => {
@@ -90,19 +92,21 @@ it('防灌水：沒算題目、答案重複用、別的活動的題目、過期�
   expect(await send({ ...ok, challenge: ok.challenge.replace(/\.(\d+)\./, (_, x) => `.${+x + 9999}.`) })).toEqual([400, 'proof']);
   expect((await send(ok))[0]).toBe(201); expect(await send(ok, 'b@mail.test')).toEqual([400, 'proof']);
   expect(await send(prove(c.slug), 'x@mailinator.com')).toEqual([400, 'disposable']);
-  expect([disposable('a@sub.mailinator.com'), disposable('a@GMAIL.com'), disposable('a@mail-inator-shop.com')]).toEqual([true, false, false]);
+  expect(['a@sub.mailinator.com', 'a@mailinator.com.', 'a@ＭＡＩＬＩＮＡＴＯＲ.com', 'a@GMAIL.com', 'a@mail-inator-shop.com'].map(disposable)).toEqual([true, true, true, false, false]);
   expect(solved('abc', await solve('abc'))).toBe(true);
 });
 
 it('成效統計：只有次數，來源名稱會清理、不會無限長大；別人看不到', async () => {
-  const c = await opened({ links: [{ label: '官網', url: 'https://x.test' }] });
-  for (const s of ['LINE', 'line', '<script>', 'a@b.com', '0912345678']) await T.hit(c.slug, 'view', T.cleanSource(s));
-  await T.hit(c.slug, 'click', '0'); await T.hit(c.slug, 'click', '1'); await T.hit(c.slug, 'click', '__proto__');
+  const c = await opened({ links: [{ id: 'aaaaaaaa', label: '官網', url: 'https://x.test' }, { id: 'bbbbbbbb', label: 'IG', url: 'https://i.test' }] });
+  // 自由填寫的來源可能是姓名或電話，一律歸到 other，不會原樣存下來
+  for (const s of ['LINE', 'line', '', '<script>', 'wang-xiaoming', '0912-345-678', '__proto__']) await T.hit(c.slug, 'view', T.cleanSource(s));
+  for (const k of ['bbbbbbbb', 'cccccccc', '0', '__proto__']) await T.hit(c.slug, 'click', k);
   await S.signUp(c.slug, one('a', c.rev), 'line');
-  const r = await T.statsOf(c.id, ws), n = (k: string, key: string) => r.filter(x => x.kind === k && x.key === key).reduce((a, x) => a + x.n, 0);
-  expect([n('view', 'line'), n('view', 'direct'), n('click', '0'), n('signup', 'line'), r.length]).toEqual([2, 3, 1, 1, 4]);
-  for (let i = 0; i < 60; i++) await T.hit(c.slug, 'view', 'src' + i);
-  const all = await T.statsOf(c.id, ws); expect(all.filter(x => x.kind === 'view').length).toBe(41); expect(all.filter(x => x.kind === 'view').reduce((a, x) => a + x.n, 0)).toBe(65);
+  const n = async (k: string, key: string) => (await T.statsOf(c.id, ws)).filter(x => x.kind === k && x.key === key).reduce((a, x) => a + x.n, 0);
+  expect([await n('view', 'line'), await n('view', 'direct'), await n('view', 'other'), await n('click', 'bbbbbbbb'), await n('signup', 'line'), (await T.statsOf(c.id, ws)).length]).toEqual([2, 1, 4, 1, 1, 5]);
+  // 刪掉前面的連結，後面那個的點擊數不變
+  await S.savePage(c.id, ws, pageIn({ links: [{ id: 'bbbbbbbb', label: 'IG', url: 'https://i.test' }] })); await T.hit(c.slug, 'click', 'bbbbbbbb'); expect(await n('click', 'bbbbbbbb')).toBe(2);
+  await sql`update campaigns set closes_at = now() - interval '1 second' where id = ${c.id}`; await T.hit(c.slug, 'view', 'line'); expect(await n('view', 'line')).toBe(2); // 截止後不再計數
   expect(await err(T.statsOf(c.id, ws2))).toBe('notFound');
   const res = await hit(new Request('http://localhost:5999/x', { method: 'POST', headers: { host: 'localhost:5999', origin: 'http://localhost:5999', 'x-real-ip': '9.9.9.9' }, body: '{"kind":"view","key":"qr"}' }), { params: Promise.resolve({ slug: 'nonono0000' }) }); expect(res.status).toBe(200); // 活動不存在也不透露
 });
@@ -110,9 +114,9 @@ it('成效統計：只有次數，來源名稱會清理、不會無限長大；�
 it('品牌：顏色與標誌；只收真的圖片；公開頁拿得到；不影響別的帳號', async () => {
   expect(await err(B.saveColor(ws, 'red;}'))).toBe('invalid'); expect((await B.saveColor(ws, '#ffee00')).color).toBe('#ffee00');
   expect(await err(B.saveLogo(ws, Buffer.from('<svg onload=alert(1)>')))).toBe('image');
-  const big = await sharp({ create: { width: 900, height: 900, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+  const big = await sharp({ create: { width: 200, height: 200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
   const b = await B.saveLogo(ws, big); expect(b.logo).toBeGreaterThan(0);
-  const c = await opened(), m = await sharp((await B.logoOf(c.slug))!).metadata(); expect([m.format, m.height, m.hasAlpha]).toEqual(['png', 240, true]);
+  const c = await opened(), m = await sharp((await B.logoOf(c.slug))!).metadata(); expect([m.format, m.height, m.hasAlpha]).toEqual(['png', 200, true]);
   expect((await S.entryPage(c.slug))!.brand).toEqual(b); expect(await B.brandOf(ws2)).toEqual({ color: null, logo: 0 });
   expect(JSON.stringify(await S.entryPage(c.slug))).not.toContain(ws);
   expect((await B.saveLogo(ws, null)).logo).toBe(0); expect(await B.logoOf(c.slug)).toBeNull();
@@ -127,6 +131,34 @@ it('兌獎進度：只有主辦方能改、只能改現任得獎者；不會公�
   expect(JSON.stringify(await C.publicCampaign(c.slug))).not.toContain('"sent"');
   await sql.begin(tx => R.purge(tx as any, c.id)); expect((await sql`select count(*)::int as n from winner_status where campaign_id = ${c.id}`)[0].n).toBe(0);
   expect(await err(C.setHandling(c.id, ws, '獎', h, 'sent'))).toBe('purged');
+});
+
+it('兌獎進度：只刪除一位得獎者的個資時也一起刪，而且不能再寫回；和刪除同時送出也不會留下', async () => {
+  for (const race of [false, true]) {
+    vi.useRealTimers(); const c = await opened(); for (const i of [1, 2]) await S.signUp(c.slug, one(i, c.rev)); await drawn(c.id); await C.publicCampaign(c.slug);
+    const o = await C.ownerCampaign(c.id, ws), h = o.draws[0].result![0].winners[0], id = (await S.listSignups(c.id, ws))!.find(x => x.code === o.draws[0].contacts[h].code)!.id;
+    await C.setHandling(c.id, ws, '獎', h, 'contacted');
+    if (race) await Promise.all([R.removeSignups(c.id, ws, [id]), ...Array.from({ length: 4 }, () => err(C.setHandling(c.id, ws, '獎', h, 'sent')))]); else await R.removeSignups(c.id, ws, [id]);
+    expect((await sql`select count(*)::int as n from winner_status where campaign_id = ${c.id}`)[0].n).toBe(0); expect(await err(C.setHandling(c.id, ws, '獎', h, 'sent'))).toBe('purged');
+  }
+});
+
+it('兌獎進度：換人之後，舊得獎者的進度不再回傳', async () => {
+  const c = await opened(); for (const i of [1, 2, 3]) await S.signUp(c.slug, one(i, c.rev)); await drawn(c.id); await C.publicCampaign(c.slug);
+  const h = (await C.ownerCampaign(c.id, ws)).draws[0].result![0].winners[0]; await C.setHandling(c.id, ws, '獎', h, 'contacted');
+  await sql`update winner_status set h = ${(await C.publicCampaign(c.slug))!.tickets.find(t => t.h !== h)!.h} where campaign_id = ${c.id}`; // 不是現任得獎者的紀錄
+  expect((await C.ownerCampaign(c.id, ws)).handling).toEqual({});
+});
+
+it('圖片：只留影像資料；夾帶內容、尺寸過大、截斷、壞掉的檢查碼都會處理', async () => {
+  const make = (w: number, h: number) => sharp({ create: { width: w, height: h, channels: 3, background: 'red' } });
+  for (const progressive of [false, true]) {
+    const j = await make(800, 600).jpeg({ progressive }).withExif({ IFD0: { Copyright: 'secret-gps' } }).toBuffer(), out = cleanJpeg(Buffer.concat([j, Buffer.from('<script>tail</script>')]), 1600), m = await sharp(out).metadata();
+    expect([m.format, m.width, m.height, m.exif]).toEqual(['jpeg', 800, 600, undefined]); expect(out.toString('latin1')).not.toMatch(/secret-gps|script/); expect((await sharp(out).raw().toBuffer()).equals(await sharp(j).raw().toBuffer())).toBe(true);
+    expect(() => cleanJpeg(j.subarray(0, j.length - 2), 1600)).toThrow('image'); expect(() => cleanJpeg(j, 799)).toThrow('image');
+  }
+  const p = await make(300, 100).png().withMetadata({ density: 72 }).toBuffer(), q = cleanPng(Buffer.concat([p, Buffer.from('tail')]), 480, 240); expect((await sharp(q).metadata()).width).toBe(300); expect(q.toString('latin1')).not.toMatch(/tail|pHYs|eXIf/);
+  const broken = Buffer.from(p); broken[broken.length - 20] ^= 1; for (const x of [broken, p.subarray(0, 40), Buffer.alloc(0), Buffer.from('GIF89a')]) expect(() => cleanPng(x, 480, 240)).toThrow('image'); expect(() => cleanPng(p, 299, 240)).toThrow('image');
 });
 
 it('免費方案：準備中的抽獎有上限，同時建立也不會超過', async () => {

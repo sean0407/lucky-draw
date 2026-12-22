@@ -49,7 +49,7 @@ export async function limitKey(name: string, key: string, max: number, seconds =
   if (r.hits === 1 && Math.random() < 0.02) await sql`delete from rate_limits where slot < ${Math.floor(Date.now() / 1000) - 86400}`;
   if (r.hits > max) throw new ApiError(429, 'rate');
 }
-// 正式環境在 Vercel，x-real-ip 由平台覆寫，訪客不能偽造
+// x-real-ip 由 worker/index.ts 用 Cloudflare 給的來源位址覆寫，訪客不能偽造
 export const ipOf = (req: Request) => req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local';
 // 一條 IPv6 線路會拿到整個 /64，用完整位址計數等於沒有限制
 export function netOf(ip: string): string {

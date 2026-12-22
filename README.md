@@ -35,11 +35,20 @@ npm run test:e2e      # 正式建置＋瀏覽器測試，會連真的 drand；Di
 | `src/lib/draw.ts`、`verify.ts`、`drand.ts` | 可驗算的開獎，伺服器與瀏覽器共用。改動行為必須加新版本，不能改 v1 |
 | `src/lib/retention.ts` | 保存期限與刪除 |
 | `src/lib/discord.ts`、`youtube.ts` | 平台匯入 |
+| `worker`、`wrangler.jsonc` | Cloudflare 進入點、每日清除排程與部署設定 |
 | `db` | 資料庫結構，每個檔案附 `.down.sql` 回復。**第一次部署後只能新增檔案，不能改舊的** |
 
 ## 設定與部署
 
 環境變數見 `.env.example`，檔案裡有每一項的取得方式。金鑰只放部署平台的環境變數，不進 git。
+
+架在 Cloudflare Workers，資料庫用 Neon。整個程式放在一個 Durable Object 裡執行，原因寫在 `worker/index.ts`。
+
+```bash
+npx wrangler login
+npx wrangler secret put DATABASE_URL   # 其他變數相同
+npm run deploy
+```
 
 部署不會自動更新資料庫，要先執行：
 

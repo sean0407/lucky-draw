@@ -13,7 +13,7 @@ export type Rules = {
   deadline: string | null;
   minTags: number; // 0 = 不檢查
 };
-export type Page = { intro: string; terms: string; contact: string; fields: { label: string; required: boolean }[]; invite: number; links: { label: string; url: string }[] }; // invite：邀請朋友最多可以多幾次機會，0 是沒有開放
+export type Page = { intro: string; terms: string; contact: string; fields: { label: string; required: boolean }[]; invite: number; links: { id: string; label: string; url: string }[] }; // invite：邀請朋友最多可以多幾次機會，0 是沒有開放
 export const EMPTY_PAGE: Page = { intro: '', terms: '', contact: '', fields: [], invite: 0, links: [] };
 export type Reason = 'host' | 'block' | 'keyword' | 'tags' | 'late' | 'noTime' | 'dup';
 export const DEFAULT_RULES: Rules = { dedupe: true, uniqueWinners: true, hosts: [], block: [], keywords: [], deadline: null, minTags: 0 };

@@ -1,5 +1,4 @@
 import 'server-only';
-import sharp from 'sharp';
 import { datesOf, type Dates, code, owned } from './campaigns';
 import { canonical } from './draw';
 import { sweep } from './retention';
@@ -9,6 +8,7 @@ import { db } from './db';
 import { disposable } from './disposable';
 import { count } from './stats';
 import { ApiError } from './http';
+import { cleanJpeg } from './image';
 import { EMPTY_PAGE, LIMITS, type Page, type Prize } from './types';
 import type { PageInput, SignupInput } from './validate';
 
@@ -69,25 +69,17 @@ export async function savePage(id: string, ws: string, p: PageInput): Promise<{ 
     if (used && closesAt && +new Date(closesAt) !== +c.closes_at && Date.parse(closesAt) <= Date.now()) throw new ApiError(400, 'closes');
     // 已有人報名後，不能改欄位（答案會對不上）、不能延長保存期限（和參加者同意的不同）
     if (used && canonical(c.page.fields) !== canonical(p.page.fields)) throw new ApiError(409, 'fieldsUsed');
-    if (used && (c.page.invite ?? 0) !== p.page.invite) throw new ApiError(409, 'inviteUsed'); // 參加規則不能中途改
+    if ((used || c.removed > 0) && (c.page.invite ?? 0) !== p.page.invite) throw new ApiError(409, 'inviteUsed'); // 參加規則不能中途改
     if (used && p.retentionDays > c.retention_days) throw new ApiError(409, 'retentionUsed');
     const [r] = await tx`update campaigns set page = ${tx.json(p.page)}, page_open = ${p.open}, closes_at = ${closesAt}, retention_days = ${p.retentionDays}, page_rev = page_rev + 1, updated_at = now() where id = ${id} returning *`;
     return { rev: r.page_rev, dates: datesOf(r, used) };
   }) as Promise<{ rev: number; dates: Dates }>;
 }
 
-// 伺服器重新解碼再存成 JPEG：假圖片會失敗，拍攝位置等資訊也一定會去掉
-async function encode(b: Buffer): Promise<Buffer> {
-  try {
-    const m = await sharp(b, { limitInputPixels: 40_000_000 }).metadata();
-    if (!['jpeg', 'png', 'webp'].includes(m.format!)) throw 0;
-    return await sharp(b, { limitInputPixels: 40_000_000 }).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#fff' }).jpeg({ quality: 82 }).toBuffer();
-  } catch { throw new ApiError(400, 'image'); }
-}
 export async function saveImage(id: string, ws: string, b: Buffer | null) {
   if ((await owned(id, ws)).status !== 'draft') throw new ApiError(409, 'locked');
   if (b && b.length > LIMITS.image) throw new ApiError(400, 'image');
-  if (b) b = await encode(b);
+  if (b) try { b = cleanJpeg(b, 1600); } catch { throw new ApiError(400, 'image'); }
   if (!(await db()`update campaigns set image = ${b}, page_rev = page_rev + 1 where id = ${id} and workspace_id = ${ws} and status = 'draft' returning 1`).length) throw new ApiError(409, 'locked');
 }
 

@@ -20,7 +20,7 @@ export type YtComment = { id: string; name: string; text: string; time: string }
 
 export const MAX_PAGES = 50; // 每頁 100 則，最多 5,000 則；每頁花 1 單位配額
 
-// deadlineMs 要小於 Vercel 函式時限（60 秒），時間不夠就停下並回傳已抓到的部分
+// deadlineMs 是整體時限，時間不夠就停下並回傳已抓到的部分
 export async function fetchComments(videoId: string, key: string, { fetchImpl = fetch as (u: string, i?: RequestInit) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>, maxPages = MAX_PAGES, deadlineMs = 45000, now = Date.now } = {}) {
   const comments: YtComment[] = [], end = now() + deadlineMs;
   let pageToken = '', pages = 0, truncated = false;

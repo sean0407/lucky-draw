@@ -8,10 +8,12 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "next build",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit && tsc -p worker",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "build:worker": "opennextjs-cloudflare build",
+    "deploy": "opennextjs-cloudflare build && wrangler deploy --keep-vars"
   },
   "dependencies": {
     "@noble/curves": "^2.5.2",
@@ -24,10 +26,11 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "server-only": "^0.0.1",
-    "sharp": "^0.35.6"
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@playwright/test": "1.66.0",
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
@@ -35,8 +38,10 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
   "license": "AGPL-3.0-only"
 }

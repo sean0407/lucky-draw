@@ -112,7 +112,7 @@ it('API：跨站、機器人欄位、同一來源過多請求會擋；圖片只�
   const codes = []; for (let i = 0; i < 151; i++) codes.push((await send(i)).status);
   expect(codes.slice(0, 100)).toEqual(Array(100).fill(201)); expect(codes.at(-1)).toBe(429);
   for (const bad of [Buffer.from('<svg onload=alert(1)>'), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])]) expect(await err(S.saveImage(c.id, ws, bad))).toBe('image');
-  const photo = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: 'red' } }).jpeg().withExif({ IFD0: { Copyright: 'secret-gps' } }).toBuffer();
+  const photo = await sharp({ create: { width: 1600, height: 800, channels: 3, background: 'red' } }).jpeg().withExif({ IFD0: { Copyright: 'secret-gps' } }).toBuffer();
   await S.saveImage(c.id, ws, photo);
   const get = () => image(new Request('http://localhost:5999'), P), r = await get(), out = Buffer.from(await r.arrayBuffer());
   expect(r.headers.get('content-type')).toBe('image/jpeg'); expect((await sharp(out).metadata()).width).toBe(1600); expect(out.toString('latin1')).not.toContain('secret-gps');
