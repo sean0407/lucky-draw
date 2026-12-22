@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "migrate": "node scripts/migrate.mjs",
     "build:worker": "opennextjs-cloudflare build",
-    "deploy": "opennextjs-cloudflare build && wrangler deploy --keep-vars"
+    "deploy": "opennextjs-cloudflare build && wrangler deploy --keep-vars",
+    "setup": "node scripts/setup.mjs"
   },
   "dependencies": {
     "@noble/curves": "^2.5.2",

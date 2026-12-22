@@ -45,9 +45,8 @@ npm run test:e2e      # 正式建置＋瀏覽器測試，會連真的 drand；Di
 架在 Cloudflare Workers，資料庫用 Neon。整個程式放在一個 Durable Object 裡執行，原因寫在 `worker/index.ts`。
 
 ```bash
-npx wrangler login
-npx wrangler secret put DATABASE_URL   # 其他變數相同
-npm run deploy
+npm run setup    # 第一次：登入、設定密鑰、更新資料庫、部署
+npm run deploy   # 之後每次
 ```
 
 部署不會自動更新資料庫，要先執行：
