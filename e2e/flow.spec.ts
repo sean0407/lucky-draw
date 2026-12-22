@@ -170,7 +170,7 @@ test('AC4、AC5：開放報名 → 訪客報名 → 重複被擋 → 開獎 → 
   await page.getByRole('button', { name: '增加問題' }).click(); await page.getByLabel('問題 1', { exact: true }).fill('出貨地區'); await page.getByLabel('必填').check();
   await page.getByRole('button', { name: '填入範本' }).click(); await expect(page.getByLabel('活動辦法')).toHaveValue(/主辦單位：測試品牌/);
   await page.locator('#entry-page input[type=file]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }); await expect(page.getByAltText('目前的活動圖片')).toBeVisible();
-  await page.getByRole('button', { name: '開放報名' }).click();
+  const again = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/page')); await page.getByRole('button', { name: '開放報名' }).click(); expect((await again).postDataJSON().tried).toEqual([]); // 前面被拒絕的那次不能一直跟著送
   const link = (await page.locator('.qr code').textContent())!; await expect(page.getByAltText('報名頁的 QR code')).toBeVisible();
   const guest = await browser.newContext({ locale: 'zh-TW' }), g = await guest.newPage(), badG = watch(g);
   await g.goto(link); await expect(g.getByRole('heading', { level: 1 })).toHaveText('夏日抽獎'); await expect(g.getByText('主辦單位：測試品牌').first()).toBeVisible(); await expect(g.getByText('開獎後 90 天自動刪除')).toBeVisible();

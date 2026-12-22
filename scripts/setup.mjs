@@ -30,8 +30,10 @@ const listed = () => secretNames(spawnSync(W, ['secret', 'list', '--format', 'js
 const names = listed(), set = {}, missing = k => !names.includes(k);
 
 console.log('\n2/4 資料庫');
-const url = await ask(missing('DATABASE_URL') ? 'Neon 連線字串（postgresql:// 開頭）：' : 'Neon 連線字串（不改就直接按 Enter）：', v => (!v && !missing('DATABASE_URL')) || /^postgres(ql)?:\/\/\S+:\S+@\S+\/\S+$/.test(v), '格式不對，請從 Neon 的 Connect 視窗整串複製');
-if (url) { try { await migrate(url); } catch (e) { stop('資料庫連不上，或更新沒有完成。已經完成的部分會保留，可以重跑', e); } set.DATABASE_URL = url; }
+// 每次都要貼：程式更新時資料庫也要一起更新，略過的話新程式會對不上舊的資料庫。已存的值讀不回來，所以不能代填
+const url = await ask('Neon 連線字串（postgresql:// 開頭）：', v => /^postgres(ql)?:\/\/\S+:\S+@\S+\/\S+$/.test(v), '格式不對，請從 Neon 的 Connect 視窗整串複製');
+try { await migrate(url); } catch (e) { stop('資料庫連不上，或更新沒有完成。已經完成的部分會保留，可以重跑', e); }
+set.DATABASE_URL = url;
 for (const k of ['BETTER_AUTH_SECRET', 'CRON_SECRET']) if (missing(k)) set[k] = randomBytes(32).toString('hex');
 if (missing('CONTACT_EMAIL')) { const v = await ask('隱私權頁要公開的聯絡信箱（之後再設就按 Enter）：', x => !x || /^\S+@\S+\.\S+$/.test(x), '看起來不是信箱'); if (v) set.CONTACT_EMAIL = v; }
 

@@ -23,7 +23,7 @@ export function PageSettings({ c, onSaved, before, title, organizer, prizes }: {
   const seen = useRef(c.pageVer), tried = useRef<object[]>([]);
   async function send(want: boolean) {
     const x = payload(want), old = tried.current; tried.current = [...old, x].slice(-4);
-    const r = await call<{ rev: number; ver: string; dates: Dates }>(`/api/campaigns/${c.id}/page`, 'PUT', { ...x, seen: seen.current, tried: old });
+    const r = await call<{ rev: number; ver: string; dates: Dates }>(`/api/campaigns/${c.id}/page`, 'PUT', { ...x, seen: seen.current, tried: old }).catch(e => { if (!['network', 'server'].includes(e?.code)) tried.current = old; throw e; }); // 伺服器明確拒絕的一定沒存，不用留
     seen.current = r.ver; tried.current = []; return r;
   }
   // 站內換頁時還沒存的設定直接送出；送不出去就提醒

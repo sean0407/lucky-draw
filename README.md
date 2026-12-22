@@ -46,7 +46,7 @@ npm run test:e2e      # 正式建置＋瀏覽器測試，會連真的 drand；Di
 
 ```bash
 npm run setup    # 第一次：登入、設定密鑰、更新資料庫、部署
-npm run deploy   # 之後每次
+npm run deploy   # 之後每次；db 資料夾有新檔案時改跑 npm run setup，會先更新資料庫
 ```
 
 部署不會自動更新資料庫，要先執行：

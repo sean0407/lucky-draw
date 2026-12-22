@@ -240,7 +240,7 @@ export async function lookup(slug: string, name: string) {
   await settle(c.id);
   // 被換掉的人已經不是得獎者
   const draws = await sql`select seq, spec, result from draws where campaign_id = ${c.id} order by seq` as any, h = rows[0].h;
-  return { state: 'in' as const, won: draws[0].spec.prizes.some((p: Prize) => activeWinners(draws, p.name).includes(h)) };
+  return { state: 'in' as const, won: Boolean(draws[0]?.spec.prizes.some((p: Prize) => activeWinners(draws, p.name).includes(h))) };
 }
 
 const DAY = 86400000;

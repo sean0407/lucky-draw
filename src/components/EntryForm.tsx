@@ -29,7 +29,7 @@ function useProof(slug: string) {
 // 這次報名的隨機代碼：收到編號前都用同一組，重新整理也留著，重送才拿得回原本的編號
 function useRetry(slug: string) {
   const key = 'ld-try-' + slug, mem = useRef('');
-  const get = () => { try { mem.current ||= localStorage.getItem(key) ?? ''; } catch {} if (!mem.current) { mem.current = crypto.randomUUID(); try { localStorage.setItem(key, mem.current); } catch {} } return mem.current; };
+  const get = () => { try { mem.current ||= localStorage.getItem(key) ?? ''; } catch {} if (!mem.current) { mem.current = [...crypto.getRandomValues(new Uint8Array(18))].map(x => x.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem(key, mem.current); } catch {} } return mem.current; };
   return { get, clear: () => { mem.current = ''; try { localStorage.removeItem(key); } catch {} } };
 }
 
