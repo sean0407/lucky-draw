@@ -6,7 +6,7 @@ import { DurableObject } from 'cloudflare:workers';
 // @ts-ignore 建置後才會產生
 import app from '../.open-next/worker.js';
 
-type Env = { APP: DurableObjectNamespace; CRON_SECRET?: string; TEST_IP?: string };
+type Env = { APP: DurableObjectNamespace; CRON_SECRET?: string; TEST_IP?: string; DEPLOYED?: string };
 export class App extends DurableObject<Env> {
   fetch(req: Request): Promise<Response> { return app.fetch(req, this.env, this.ctx); }
 }
@@ -17,7 +17,8 @@ export default {
   fetch(req, env) {
     // 訪客自己送的來源位址一律不採用，只用 Cloudflare 給的
     const h = new Headers(req.headers), ip = req.headers.get('cf-connecting-ip');
-    if (env.TEST_IP !== '1') { h.delete('x-real-ip'); if (ip) h.set('x-real-ip', ip); }
+    if (env.DEPLOYED || env.TEST_IP !== '1') { // 正式環境就算誤設 TEST_IP 也不採用
+      h.delete('x-real-ip'); if (ip) h.set('x-real-ip', ip); }
     for (const k of ['x-forwarded-for', 'x-forwarded-host']) h.delete(k);
     return stub(env).fetch(new Request(req, { headers: h, redirect: 'manual' }));
   },

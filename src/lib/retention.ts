@@ -35,7 +35,7 @@ async function purgeSocial(tx: postgres.Sql, id: string) {
   await tx`delete from entries where campaign_id = ${id} and source in ${tx(SOCIAL)}`;
   await forget(tx, id, tx`split_part(split_part(person_key, '#', 1), ':', 1) in ${tx(SOCIAL)}`);
   // 還沒開獎的：不完整的名單已經不在了，標示也要拿掉；已開獎的規則不能動
-  await tx`update campaigns set social_at = null, version = version + 1, partial = case when status = 'draft' then '{}' else partial end where id = ${id}`;
+  await tx`update campaigns set social_at = null, save_id = null, version = version + 1, partial = case when status = 'draft' then '{}' else partial end where id = ${id}`;
 }
 
 // 清除到期資料。排程每天跑全部；讀取單一抽獎前也會先跑那一個，排程沒跑到也不會顯示過期資料

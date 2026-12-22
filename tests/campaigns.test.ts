@@ -150,6 +150,8 @@ it('遞補：指定換掉誰會寫進公開承諾；換過的人不能再換；�
   await C.redraw(c.id, ws, '頭獎', 1, '棄獎', [a]); after();
   const p = (await C.publicCampaign(c.slug))!, now = p.draws[1].result![0].winners;
   expect(p.draws[1].spec.replaces).toEqual([a]); expect(p.draws[0].result![0].winners).toEqual([a]); expect(activeWinners(p.draws, '頭獎')).toEqual(now);
+  // 被換掉的人查詢時不能再說中獎，遞補的人才是
+  const o = await C.ownerCampaign(c.id, ws); expect(await C.lookup(c.slug, o.draws[0].names[a])).toEqual({ state: 'in', won: false }); expect(await C.lookup(c.slug, o.draws[1].names[now[0]])).toEqual({ state: 'in', won: true }); expect(await C.drawCount(c.slug)).toBe(2);
   before(); await expect(C.redraw(c.id, ws, '頭獎', 1, '棄獎', [a])).rejects.toMatchObject({ code: 'replaceStale' });
   // 兩次用同一輪是測試限制，所以只有 history 不通過；規則本身另外由竄改測試確認
   expect(verifyDraw(p, 2).filter(x => !x.ok).map(x => x.id)).toEqual(['history']);
@@ -295,10 +297,13 @@ it('重複又很長的獎項名稱，存好之後還能再存', () => {
 
 it('儲存成功但回應遺失：重送不會被當成別的分頁改過，也不會放行真的衝突', async () => {
   const c = await make(), x = lockedInput();
-  await C.updateCampaign(c.id, ws, x, 1, { id: 'a', retryOf: '' });
-  await expect(C.updateCampaign(c.id, ws, x, 1, { id: 'b', retryOf: '' })).rejects.toThrow('stale');
-  await expect(C.updateCampaign(c.id, ws, x, 1, { id: 'b', retryOf: 'other' })).rejects.toThrow('stale');
-  expect((await C.updateCampaign(c.id, ws, { ...x, title: '後來打的字' }, 1, { id: 'b', retryOf: 'a' })).version).toBe(3);
+  await C.updateCampaign(c.id, ws, x, 1, { id: 'a', attempt: 1 });
+  await expect(C.updateCampaign(c.id, ws, x, 1, { id: 'b', attempt: 1 })).rejects.toThrow('stale');
+  await expect(C.updateCampaign(c.id, ws, x, 1, { id: '', attempt: 9 })).rejects.toThrow('stale');
+  expect((await C.updateCampaign(c.id, ws, { ...x, title: '後來打的字' }, 1, { id: 'a', attempt: 2 })).version).toBe(3);
+  // 連續第二次也沒收到回應，還是接得上；晚到的舊請求不會蓋掉新的
+  expect((await C.updateCampaign(c.id, ws, { ...x, title: '再後來' }, 1, { id: 'a', attempt: 4 })).version).toBe(4);
+  await expect(C.updateCampaign(c.id, ws, x, 1, { id: 'a', attempt: 3 })).rejects.toThrow('stale');
 });
 
 it('AC6：不完整的 YouTube 名單存檔後仍有標示，鎖定後公開並寫進承諾；重新存檔不會延後 30 天期限', async () => {

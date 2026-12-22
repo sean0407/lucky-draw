@@ -24,6 +24,14 @@ export function PublicPage({ slug }: { slug: string }) {
   // 還沒鎖定時每 10 秒看一次，讓提早打開的人自動看到倒數與指紋
   const draft = c?.status === 'draft';
   useEffect(() => { if (!draft) return; const k = setInterval(() => { if (!document.hidden) load(); }, 10000); return () => clearInterval(k); }, [draft, load]);
+  // 開獎後每分鐘問一次有沒有補抽，有才重新載入
+  const known = c?.status === 'locked' && !pending ? c.draws.length : 0;
+  useEffect(() => {
+    if (!known) return;
+    const look = async () => { if (document.hidden) return; try { if ((await call<{ draws: number }>(`/api/v/${slug}?count`)).draws > known) load(); } catch {} };
+    const k = setInterval(look, 60000); document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(k); document.removeEventListener('visibilitychange', look); };
+  }, [known, slug, load]);
   if (!c) return <main className="page narrow"><div className="empty" role="status">{err ? <><p>{err}</p><button className="btn" onClick={load}>{t.retry}</button></> : t.loading}</div></main>;
   const gone = replacedIn(c.draws), wait = waitingIn(c.draws), done = c.draws.map((d, i) => ({ d, i })).filter(x => x.d.result).reverse(), rules = c.draws[0]?.spec.rules as PubRules | undefined, ex = Object.entries(c.excluded);
   return <main className="page narrow" style={themeVars(c.brand.color) as CSSProperties}>

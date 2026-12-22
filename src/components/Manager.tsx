@@ -36,7 +36,7 @@ type SaveState = 'saved' | 'saving' | 'fail' | 'stale';
 // 自動儲存：一次只送一個請求，永遠送最新內容；帶版本號，別的分頁先存過就停下來
 function useAutosave(c: OwnerCampaign, d: Draft) {
   const { t, toast } = useApp(), [state, setState] = useState<SaveState>('saved'), [msg, setMsg] = useState(''), [dates, setDates] = useState<Dates>(c);
-  const cur = useRef({ d, dirty: false, version: c.version, people: 0, lost: '', gone: false, run: null as Promise<void> | null, timer: undefined as ReturnType<typeof setTimeout> | undefined, seen: d });
+  const cur = useRef({ d, dirty: false, version: c.version, people: 0, saveId: '', attempt: 0, gone: false, run: null as Promise<void> | null, timer: undefined as ReturnType<typeof setTimeout> | undefined, seen: d });
   const flush = useCallback((): Promise<void> => {
     const s = cur.current;
     clearTimeout(s.timer);
@@ -46,11 +46,11 @@ function useAutosave(c: OwnerCampaign, d: Draft) {
       try {
         while (s.dirty) {
           s.dirty = false;
-          const x = s.d, saveId = crypto.randomUUID();
+          const x = s.d, saveId = (s.saveId ||= crypto.randomUUID()), attempt = ++s.attempt; // 收到成功的回應才換新代碼
           try {
-            const r = await call<{ version: number; people: number; dates: Dates }>(`/api/campaigns/${c.id}`, 'PUT', { version: s.version, saveId, retryOf: s.lost, title: x.title.trim() || t.untitled, organizer: x.organizer, prizes: prizesOf(x, t.prizeFallback), rules: rulesOf(x), entries: entriesOf(x), ...importMeta(x) });
-            s.version = r.version; s.lost = ''; s.people = r.people; setDates(r.dates);
-          } catch (e) { s.dirty = true; if (e instanceof CallError && e.code === 'network') s.lost ||= saveId; setState(e instanceof CallError && e.code === 'stale' ? 'stale' : 'fail'); setMsg(errText(t, e)); throw e; }
+            const r = await call<{ version: number; people: number; dates: Dates }>(`/api/campaigns/${c.id}`, 'PUT', { version: s.version, saveId, attempt, title: x.title.trim() || t.untitled, organizer: x.organizer, prizes: prizesOf(x, t.prizeFallback), rules: rulesOf(x), entries: entriesOf(x), ...importMeta(x) });
+            s.version = r.version; s.saveId = ''; s.attempt = 0; s.people = r.people; setDates(r.dates);
+          } catch (e) { s.dirty = true; setState(e instanceof CallError && e.code === 'stale' ? 'stale' : 'fail'); setMsg(errText(t, e)); throw e; }
         }
         setState('saved'); setMsg('');
       } finally { s.run = null; }
@@ -210,7 +210,7 @@ function LockedView({ c, set }: { c: OwnerCampaign; set: (c: OwnerCampaign) => v
       <dl className="winners">{list(d).map((p, i) => <div key={i}><dt>{p.name}</dt><dd>{p.winners.map((w, j) => <span key={j} className={p.by[j] ? 'out' : ''}>{p.by[j] ? <s>{w}</s> : w}{p.by[j] && <small>{t.replacedBy(p.by[j]!)}</small>}{wait.has(wonKey(p.name, p.hs[j])) && <small>{t.replacing}</small>}{d.contacts[p.hs[j]] && <small>{d.contacts[p.hs[j]].email}<br />{showCode(d.contacts[p.hs[j]].code)}</small>}{!p.by[j] && !pending && !c.purged && <button type="button" className="link" aria-label={`${t.swap} ${w}`} onClick={() => swap(p.name, p.hs[j])}>{t.swap}</button>}</span>)}{p.winners.length < p.qty && <span className="mute">{t.short(p.qty - p.winners.length)}</span>}</dd></div>)}</dl>
       <div className="row">{d === last && <button className="btn" onClick={() => play(c)}>{t.play}</button>}{c.draws.length === 1 && exports}</div>{d === last && <PlayPicker />}
     </section>)}
-    {!pending && !c.purged && <Winners key={c.draws.length} c={c} url={url} post={t.postText(c.title, final.map(p => `${p.name}：${p.hs.map(masked).join('、') || '-'}`), url, c.organizer)} list={final.flatMap(p => p.hs.map((h, j) => ({ prize: p.name, h, name: p.winners[j], contact: find(d => d.contacts[h]) }))).filter(w => w.name)} />}
+    {!pending && !c.purged && <Winners key={c.draws.length} c={c} url={url} post={t.postText(c.title, final.map(p => `${p.name}：${p.hs.map(masked).join('、') || '-'}`), url, c.organizer)} list={final.flatMap(p => p.hs.map((h, j) => ({ prize: p.name, h, name: p.winners[j], contact: find(d => d.contacts[h]) }))).filter(w => find(d => d.names[w.h] || undefined))} />}
     <Share slug={c.slug} site={c.site} />
     {c.purged && <section className="card"><h2>{t.purgedTitle}</h2><p>{t.purgedBody}</p></section>}
     {!c.purged && !pending && forms.length > 0 && <Signups id={c.id} list={forms} fields={c.page.fields.map(f => f.label)} reload={async () => { set(await call<OwnerCampaign>(`/api/campaigns/${c.id}`)); await reload(); }} locked />}

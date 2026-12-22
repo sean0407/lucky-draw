@@ -77,7 +77,8 @@ test('公開抽獎：建立 → 鎖定 → 真實 drand 開獎 → 驗算 → �
   await page.getByRole('button', { name: /^換人 / }).first().click(); await expect(page.locator('.swap input:checked')).toHaveCount(1);
   await page.getByLabel('補充說明').fill('打 0912345678 沒接'); await page.getByRole('button', { name: '重抽 1 位遞補者' }).click(); await expect(page.getByText('請拿掉電話或 Email')).toBeVisible(); await page.getByLabel('補充說明').fill('三天未回覆'); await page.getByRole('button', { name: '重抽 1 位遞補者' }).click();
   // 還沒開出遞補者之前，公開頁不能說已經換掉
-  await expect(page.locator('.waiting')).toBeVisible(); await pub.reload(); await expect(pub.getByText('等待遞補')).toBeVisible(); await expect(pub.locator('.winners s')).toHaveCount(0);
+  // 開著的公開頁會自己發現重抽，不用重新整理
+  await expect(page.locator('.waiting')).toBeVisible(); await pub.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await expect(pub.getByText('等待遞補')).toBeVisible(); await expect(pub.locator('.winners s')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '關閉' })).toBeVisible({ timeout: 45000 });
   await pub.reload(); await expect(pub.getByText('驗算通過')).toHaveCount(2); await expect(pub.getByText('已由第 2 次開獎遞補')).toBeVisible();
   // 匯出的是目前有效的完整名單，不是只有這一次抽到的
@@ -137,6 +138,14 @@ test('登入前留下的名單，不會自動傳到別人的帳號；存不下�
   await page.context().clearCookies(); await page.reload();
   await page.evaluate(() => { const f = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'ld-pending') throw new Error('quota'); f.call(this, k, v); }; });
   await page.getByRole('button', { name: '建立公開抽獎' }).click(); await expect(page.getByText('存不下這份名單')).toBeVisible(); await expect(page).toHaveURL(/zh-TW$/);
+});
+
+test('連續兩次存成功但沒收到回應，之後仍然存得進去，不會誤報別的分頁改過', async ({ page }) => {
+  await page.goto('/zh-TW'); await page.getByRole('link', { name: '登入' }).click(); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await expect(page.getByText('已儲存')).toBeVisible();
+  let lost = 0; await page.route('**/api/campaigns/*', async r => { if (r.request().method() !== 'PUT' || lost >= 2) return r.continue(); expect((await r.fetch()).status()).toBe(200); lost++; await r.abort(); });
+  for (const [i, x] of ['第一次', '第二次'].entries()) { await page.getByLabel('活動名稱').fill(x); await expect.poll(() => lost).toBe(i + 1); }
+  await page.getByLabel('活動名稱').fill('第三次'); await expect(page.getByText('已儲存')).toBeVisible(); await expect(page.getByText('在別的分頁改過了')).toHaveCount(0);
+  await page.reload(); await expect(page.getByLabel('活動名稱')).toHaveValue('第三次');
 });
 
 test('離開時儲存失敗會提醒，回來可以復原', async ({ page }) => {

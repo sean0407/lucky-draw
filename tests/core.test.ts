@@ -256,7 +256,7 @@ describe('語言與平台', () => {
   });
   it('ACM4：程式裡沒有舊版 Graph API 或 Facebook SDK', () => {
     const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? files(`${d}/${f.name}`) : [`${d}/${f.name}`]));
-    expect([...files('src'), ...files('scripts'), 'next.config.ts', 'vercel.json', '.env.example', 'package.json'].filter(f => /graph\.(facebook|threads|instagram)|connect\.facebook|FB_APP_ID|FB\.init/i.test(readFileSync(f, 'utf8')))).toEqual([]);
+    expect([...files('src'), ...files('scripts'), 'next.config.ts', 'wrangler.jsonc', '.env.example', 'package.json'].filter(f => /graph\.(facebook|threads|instagram)|connect\.facebook|FB_APP_ID|FB\.init/i.test(readFileSync(f, 'utf8')))).toEqual([]);
   });
 });
 

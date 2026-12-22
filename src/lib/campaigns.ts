@@ -70,13 +70,14 @@ const toEntry = (r: Row): Entry => ({ source: r.source, id: r.ext_id, name: r.na
 const loadEntries = async (sql: postgres.Sql, id: string) => (await sql`select * from entries where campaign_id = ${id} order by seq`).map(toEntry);
 
 // version 是編輯者看到的版本；別的分頁先存過就拒絕，避免互相覆蓋
-export async function updateCampaign(id: string, ws: string, c: CampaignInput, version: number, save = { id: '', retryOf: '' }): Promise<{ version: number; people: number; dates: Dates }> {
+export async function updateCampaign(id: string, ws: string, c: CampaignInput, version: number, save = { id: '', attempt: 0 }): Promise<{ version: number; people: number; dates: Dates }> {
   return db().begin(async t => {
     const tx = t as unknown as postgres.Sql;
     const cur = await owned(id, ws, tx, true);
     if (cur.status !== 'draft') throw new ApiError(409, 'locked');
-    // 上一次其實存成功了，只是回應沒送到：接著存，不當成別人改過
-    const resend = cur.version === version + 1 && save.retryOf !== '' && cur.save_id === save.retryOf;
+    // 之前送的其實存成功了，只是回應沒送到：同一個代碼、次數比較大就接著存，不當成別人改過。
+    // 連續幾次都沒收到回應也能接上；晚到的舊請求次數比較小，不會蓋掉新的
+    const [last, tried] = (cur.save_id ?? '').split('.'), resend = cur.version > version && save.id !== '' && last === save.id && save.attempt > Number(tried);
     if (cur.version !== version && !resend) throw new ApiError(409, 'stale');
     const [{ n }] = await tx`select count(*)::int as n from signups where campaign_id = ${id}`;
     if (n + c.entries.length > LIMITS.entries) throw new ApiError(400, 'tooManyEntries');
@@ -84,7 +85,7 @@ export async function updateCampaign(id: string, ws: string, c: CampaignInput, v
     if (n && c.organizer !== cur.organizer) throw new ApiError(409, 'organizerUsed'); // 參加者同意把資料交給誰，不能事後換
     // 報名頁上看得到的內容有變，就換新版本，參加者同意的才會是他看到的那一版
     const seen = cur.title === c.title && cur.organizer === c.organizer && canonical(cur.prizes) === canonical(c.prizes);
-    const [row] = await tx`update campaigns set ${tx({ page_rev: cur.page_rev + (seen ? 0 : 1), title: c.title, organizer: c.organizer, prizes: tx.json(c.prizes), rules: tx.json(c.rules), partial: c.partial, social_at: socialAt(c, cur.social_at), updated_at: new Date(), version: cur.version + 1, save_id: save.id } as any)} where id = ${id} returning *`;
+    const [row] = await tx`update campaigns set ${tx({ page_rev: cur.page_rev + (seen ? 0 : 1), title: c.title, organizer: c.organizer, prizes: tx.json(c.prizes), rules: tx.json(c.rules), partial: c.partial, social_at: socialAt(c, cur.social_at), updated_at: new Date(), version: cur.version + 1, save_id: save.id ? `${save.id}.${save.attempt}` : null } as any)} where id = ${id} returning *`;
     await putEntries(tx, id, c.entries);
     return { version: cur.version + 1, people: applyRules(c.entries, c.rules).people.length, dates: datesOf(row, n > 0) };
   }) as Promise<{ version: number; people: number; dates: Dates }>;
@@ -213,6 +214,9 @@ export async function publicCampaign(slug: string): Promise<PublicCampaign | nul
   return { slug: c.slug, signup: c.status === 'draft' && Boolean(c.signup), title: c.title, organizer: c.organizer, status: c.status, lockedAt: c.locked_at ? new Date(c.locked_at).toISOString() : null, excluded: c.excluded, people: tickets.length, brand: await brandOf(c.workspace_id), tickets: tickets.map(t => ({ h: t.h, w: t.weight, m: t.label_hash })), draws: draws.map(pubDraw) };
 }
 
+// 公開頁開著時用來確認有沒有新的開獎，不必每次重新下載整份名單
+export const drawCount = async (slug: string): Promise<number> => (/^[a-z0-9]{10}$/.test(slug) ? (await db()`select count(*)::int as n from draws d join campaigns c on c.id = d.campaign_id where c.slug = ${slug}`)[0].n : 0);
+
 export async function lookup(slug: string, name: string) {
   const sql = db();
   if (!/^[a-z0-9]{10}$/.test(slug)) throw new ApiError(404, 'notFound');
@@ -230,8 +234,9 @@ export async function lookup(slug: string, name: string) {
   // 多人同名時無法確認是哪一位，不能告訴對方「你中獎了」
   if (rows.length !== 1) return rows.length ? { state: 'many' as const, won: false } : none;
   await settle(c.id);
-  const [w] = await sql`select 1 from draws, jsonb_array_elements(result) p where campaign_id = ${c.id} and p->'winners' ? ${rows[0].h}`;
-  return { state: 'in' as const, won: Boolean(w) };
+  // 被換掉的人已經不是得獎者
+  const draws = await sql`select seq, spec, result from draws where campaign_id = ${c.id} order by seq` as any, h = rows[0].h;
+  return { state: 'in' as const, won: draws[0].spec.prizes.some((p: Prize) => activeWinners(draws, p.name).includes(h)) };
 }
 
 const DAY = 86400000;

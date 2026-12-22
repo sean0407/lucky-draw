@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -158,6 +159,12 @@ it('圖片：只留影像資料；夾帶內容、尺寸過大、截斷、壞掉�
     expect(() => cleanJpeg(j.subarray(0, j.length - 2), 1600)).toThrow('image'); expect(() => cleanJpeg(j, 799)).toThrow('image');
   }
   const p = await make(300, 100).png().withMetadata({ density: 72 }).toBuffer(), q = cleanPng(Buffer.concat([p, Buffer.from('tail')]), 480, 240); expect((await sharp(q).metadata()).width).toBe(300); expect(q.toString('latin1')).not.toMatch(/tail|pHYs|eXIf/);
+  // 夾在 JFIF 區段的縮圖、IEND 的內容、空的影像資料
+  const j = await make(20, 20).jpeg().toBuffer(), extra = Buffer.from('hidden-data');
+  const jfif = Buffer.concat([Buffer.from([0xff, 0xe0, 0, 16 + extra.length]), Buffer.from('JFIF\0'), Buffer.from([1, 1, 0, 0, 1, 0, 1, 1, 1]), extra]), slim = cleanJpeg(Buffer.concat([j.subarray(0, 2), jfif, j.subarray(2)]), 1600);
+  expect(slim.toString('latin1')).toContain('JFIF'); expect(slim.toString('latin1')).not.toContain('hidden-data'); expect((await sharp(slim).metadata()).width).toBe(20);
+  const chunk = (t: string, d: Buffer) => { const x = Buffer.concat([Buffer.from(t), d]), n = Buffer.alloc(4), k = Buffer.alloc(4); n.writeUInt32BE(d.length); k.writeUInt32BE(crc32(x)); return Buffer.concat([n, x, k]); }, body = p.subarray(0, p.length - 12);
+  expect(() => cleanPng(Buffer.concat([body, chunk('IEND', extra)]), 480, 240)).toThrow('image'); expect(() => cleanPng(Buffer.concat([p.subarray(0, 33), chunk('IDAT', Buffer.alloc(0)), chunk('IEND', Buffer.alloc(0))]), 480, 240)).toThrow('image');
   const broken = Buffer.from(p); broken[broken.length - 20] ^= 1; for (const x of [broken, p.subarray(0, 40), Buffer.alloc(0), Buffer.from('GIF89a')]) expect(() => cleanPng(x, 480, 240)).toThrow('image'); expect(() => cleanPng(p, 299, 240)).toThrow('image');
 });
 

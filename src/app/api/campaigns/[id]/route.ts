@@ -9,6 +9,6 @@ export const GET = (req: Request, { params }: P) => authed(req, async ws => json
 export const PUT = (req: Request, { params }: P) => authed(req, async ws => {
   const b = await body(req);
   await limitKey('save', ws, 120);
-  return json(await updateCampaign((await params).id, ws, cleanCampaign(b), Number(b.version), { id: String(b.saveId ?? '').slice(0, 40), retryOf: String(b.retryOf ?? '').slice(0, 40) }));
+  return json(await updateCampaign((await params).id, ws, cleanCampaign(b), Number(b.version), { id: /^[0-9a-f-]{36}$/.test(String(b.saveId)) ? String(b.saveId) : '', attempt: Math.trunc(Number(b.attempt)) || 0 }));
 });
 export const DELETE = (req: Request, { params }: P) => authed(req, async ws => { await limitKey('delete', ws, 60); return json({ state: await removeCampaign((await params).id, ws) }); });
