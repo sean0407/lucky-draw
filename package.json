@@ -2,9 +2,41 @@
   "name": "lucky-draw",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
-    "test": "node --test test/"
-  }
+    "dev": "node scripts/dev.mjs",
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "migrate": "node scripts/migrate.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
+    "better-auth": "^1.7.31",
+    "next": "^16.5.3",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1",
+    "postgres": "^4.3.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "license": "AGPL-3.0-only"
 }

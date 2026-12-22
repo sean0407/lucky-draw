@@ -1,47 +1,25 @@
-// 本機開發伺服器：public/ 靜態檔 + api/*.js 函式，行為對齊 Vercel（含 vercel.json 的標頭）。
-import http from 'node:http';
-import { readFile, realpath } from 'node:fs/promises';
-import { join, extname, resolve, relative, isAbsolute } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// 本機開發：啟動 .data/pg 的 Postgres、套用 migration，再啟動 Next.js。
+// 加 --prod 改跑正式建置（要先 npm run build），E2E 測試用，資料庫另外放。
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import postgres from 'postgres';
+import { startPg } from './pg.mjs';
+import { migrate } from './migrate.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const pub = resolve(root, 'public');
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const port = Number(process.env.PORT || 5173);
-const headers = JSON.parse(await readFile(join(root, 'vercel.json'), 'utf8')).headers?.flatMap(h => h.headers) || [];
-
-// 只允許 public/ 底下的檔案
-export function safePath(urlPath) {
-  const file = resolve(pub, '.' + urlPath);
-  const rel = relative(pub, file);
-  return rel.startsWith('..') || isAbsolute(rel) ? null : file;
-}
-
-async function handle(req, res) {
-  for (const h of headers) res.setHeader(h.key, h.value);
-  let path;
-  try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.statusCode = 400; return res.end('bad request'); }
-  const api = path.match(/^\/api\/([a-z0-9-]+)$/);
-  if (api) {
-    let mod;
-    try { mod = await import(join(root, 'api', api[1] + '.js')); } catch { res.statusCode = 404; return res.end('not found'); }
-    return mod.default(req, res);
-  }
-  const base = safePath(path.endsWith('/') ? path + 'index.html' : path);
-  if (!base) { res.statusCode = 403; return res.end(); }
-  for (const file of [base, base + '.html']) {
-    try {
-      const real = await realpath(file); // 符號連結指到 public/ 外面就不讀
-      if (!safePath('/' + relative(await realpath(pub), real))) continue;
-      const body = await readFile(real);
-      res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
-      return res.end(body);
-    } catch {}
-  }
-  res.statusCode = 404; res.end('not found');
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  http.createServer((req, res) => handle(req, res).catch(e => { console.error(e); if (!res.headersSent) res.statusCode = 500; res.end('error'); }))
-    .listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`));
-}
+const prod = process.argv.includes('--prod');
+const pg = prod ? startPg('.data/pg-e2e', 54330) : startPg('.data/pg', 54329);
+// 測試資料庫（只在這台電腦的 .data/pg-e2e）每次重建，一定是最新結構、也不撞限流
+if (prod) { const sql = postgres(pg.url, { max: 1, onnotice: () => {} }); await sql`drop schema public cascade`; await sql`create schema public`; await sql.end(); }
+await migrate(pg.url);
+// 本機專用的登入密鑰與信件檔，都在 .data（不進 git）
+const secret = '.data/auth-secret', port = process.env.PORT || '5173';
+if (!existsSync(secret)) writeFileSync(secret, randomBytes(32).toString('hex'), { mode: 0o600 });
+// E2E 用的假 Discord，只在本機
+const mock = prod ? (await import('../e2e/discord-mock.mjs')).serve(5175) : null;
+const child = spawn('node_modules/.bin/next', [prod ? 'start' : 'dev', '-H', 'localhost', '-p', port], {
+  stdio: 'inherit', env: { ...process.env, DATABASE_URL: pg.url, CAMPAIGNS_ENABLED: '1', APP_URL: `http://localhost:${port}`, BETTER_AUTH_SECRET: readFileSync(secret, 'utf8'), MAIL_FILE: '.data/mail.jsonl', ...(mock && { DISCORD_MOCK: 'http://localhost:5175', DISCORD_CLIENT_ID: 'app', DISCORD_CLIENT_SECRET: 'mock', DISCORD_BOT_TOKEN: 'mock', YT_API_KEY: 'mock' }) },
+});
+const bye = () => child.kill('SIGTERM');
+process.on('SIGINT', bye); process.on('SIGTERM', bye);
+child.on('exit', c => { mock?.close(); pg.stop(); process.exit(c ?? 0); });
