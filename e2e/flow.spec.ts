@@ -85,9 +85,9 @@ test('公開抽獎：建立 → 鎖定 → 真實 drand 開獎 → 驗算 → �
   await page.getByRole('button', { name: '關閉' }).click(); const fin = page.locator('.card.final'), out = await page.locator('.winners s').textContent(); await expect(fin.locator('dd span')).toHaveCount(1); await expect(fin).not.toContainText(out!);
   const [csv] = await Promise.all([page.waitForEvent('download'), fin.getByRole('button', { name: /CSV/ }).click()]), rows = readFileSync(await csv.path(), 'utf8'); expect(rows).toContain((await fin.locator('dd span').textContent())!); expect(rows).not.toContain(`"${out}"`);
   // 竄改公開資料：只換顯示的名稱，再換掉得獎者
-  await pub.route('**/api/v/*', async r => { const res = await r.fetch(), j = await res.json(), d = j.draws[0]; d.labels[d.result[0].winners[0]].label = '陳*華'; await r.fulfill({ response: res, json: j }); });
+  await pub.route('**/api/v/*', async r => { if (r.request().url().includes('?count')) return r.continue(); const res = await r.fetch(), j = await res.json(), d = j.draws[0]; d.labels[d.result[0].winners[0]].label = '陳*華'; await r.fulfill({ response: res, json: j }); });
   await pub.reload(); await expect(pub.getByText('驗算不通過').first()).toBeVisible(); await pub.unroute('**/api/v/*');
-  await pub.route('**/api/v/*', async r => { const res = await r.fetch(), j = await res.json(), d = j.draws[0]; const o = j.tickets.find((x: any) => !d.result[0].winners.includes(x.h)).h; d.result[0].winners = [o]; await r.fulfill({ response: res, json: j }); });
+  await pub.route('**/api/v/*', async r => { if (r.request().url().includes('?count')) return r.continue(); const res = await r.fetch(), j = await res.json(), d = j.draws[0]; const o = j.tickets.find((x: any) => !d.result[0].winners.includes(x.h)).h; d.result[0].winners = [o]; await r.fulfill({ response: res, json: j }); });
   await pub.reload(); await expect(pub.getByText('驗算不通過').first()).toBeVisible();
   // 只有刻意送出的含電話原因會是 400
   expect(bad.filter(x => !x.includes('400'))).toEqual([]); expect(bad.length).toBeLessThanOrEqual(1);
