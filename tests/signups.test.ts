@@ -50,6 +50,15 @@ it('AC4：沒填主辦單位、辦法、聯絡方式或截止時間，不能開�
   expect(await S.entryPage(c.slug)).toBeNull(); // 沒開放過就看不到
 });
 
+it('報名成功但回應沒送到：同一台裝置重送拿回同一個編號；只知道信箱或只有代碼都拿不到', async () => {
+  const c = await opened(), k = crypto.randomUUID(), first = await S.signUp(c.slug, one('r', c.rev, { retry: k }));
+  expect(await S.signUp(c.slug, one('r', c.rev, { retry: k }))).toEqual(first); expect((await S.listSignups(c.id, ws))!.length).toBe(1);
+  for (const retry of [undefined, 'x', crypto.randomUUID()]) expect(await err(S.signUp(c.slug, one('r', c.rev, { retry })))).toBe('already');
+  expect((await S.signUp(c.slug, one('other', c.rev, { retry: k }))).code).not.toBe(first.code); // 換另一個人報名是新的一筆
+  await sql`update campaigns set closes_at = now() - interval '1 second' where id = ${c.id}`; expect(await S.signUp(c.slug, one('r', c.rev, { retry: k }))).toEqual(first); // 剛好截止也拿得回來
+  expect(JSON.stringify(await sql`select * from signups where campaign_id = ${c.id}`)).not.toContain(k); // 資料庫只有雜湊
+});
+
 it('AC5：報名一次拿到編號；同一人的 Email 變形、過期、關閉、漏填、舊版內容都會擋', async () => {
   const c = await opened(), { code: no } = await S.signUp(c.slug, one('x', c.rev, { email: 'Amy.Lin+a@gmail.com' }));
   expect(no).toMatch(/^[a-z0-9]{8}$/);

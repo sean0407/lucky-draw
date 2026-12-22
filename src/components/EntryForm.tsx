@@ -26,10 +26,17 @@ function useProof(slug: string) {
   return { start, take };
 }
 
+// 這次報名的隨機代碼：收到編號前都用同一組，重新整理也留著，重送才拿得回原本的編號
+function useRetry(slug: string) {
+  const key = 'ld-try-' + slug, mem = useRef('');
+  const get = () => { try { mem.current ||= localStorage.getItem(key) ?? ''; } catch {} if (!mem.current) { mem.current = crypto.randomUUID(); try { localStorage.setItem(key, mem.current); } catch {} } return mem.current; };
+  return { get, clear: () => { mem.current = ''; try { localStorage.removeItem(key); } catch {} } };
+}
+
 export function EntryForm({ p }: { p: EntryPage }) {
   const { t, locale } = useApp(), copy = useCopy();
   // 報名編號留在這台裝置，重新整理後還看得到
-  const proof = useProof(p.slug), via = useRef('direct');
+  const proof = useProof(p.slug), retry = useRetry(p.slug), via = useRef('direct');
   const [{ code, rev, share }, setCode, ready] = useStored<{ code: string; rev: number; share?: string }>(`ld-entry-${p.slug}`, { code: '', rev: 0 });
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [stale, setStale] = useState(false), [closed, setClosed] = useState(p.state === 'closed');
   useEffect(() => { via.current = cameFrom(); const k = 'ld-seen-' + p.slug; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch {} if (p.state === 'open') hit(p.slug, 'view', via.current); }, [p.slug, p.state]);
@@ -42,7 +49,7 @@ export function EntryForm({ p }: { p: EntryPage }) {
   async function go(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
     const f = new FormData(e.currentTarget as HTMLFormElement), v = (k: string) => String(f.get(k) ?? '');
-    try { const pf = await proof.take(); setCode({ rev: p.rev, ...(await call<{ code: string; share: string }>(`/api/e/${p.slug}`, 'POST', { ...pf, via: via.current, ref: new URLSearchParams(location.search).get('r'), name: v('name'), email: v('email'), answers: p.page.fields.map((_, i) => v(`a${i}`)), consent: f.has('consent'), website: v('website'), rev: p.rev })) }); scrollTo(0, 0); }
+    try { const pf = await proof.take(); setCode({ rev: p.rev, ...(await call<{ code: string; share: string }>(`/api/e/${p.slug}`, 'POST', { ...pf, retry: retry.get(), via: via.current, ref: new URLSearchParams(location.search).get('r'), name: v('name'), email: v('email'), answers: p.page.fields.map((_, i) => v(`a${i}`)), consent: f.has('consent'), website: v('website'), rev: p.rev })) }); retry.clear(); scrollTo(0, 0); }
     catch (e) { setErr(errText(t, e)); if (e instanceof CallError) { if (e.code === 'closed') setClosed(true); if (e.code === 'pageChanged') setStale(true); } }
     finally { setBusy(false); }
   }

@@ -41,13 +41,14 @@ test('品牌、邀請加碼、來源統計、通知得獎者', async ({ page, br
   await page.getByRole('button', { name: '增加連結' }).click(); await page.getByRole('textbox', { name: '連結 1 名稱', exact: true }).fill('逛逛官網'); await page.getByRole('textbox', { name: '連結 1 網址', exact: true }).fill('https://example.com/shop');
   await page.getByRole('button', { name: '填入範本' }).click(); await expect(page.locator('#pt')).toHaveValue(/每人最多 2 次/); await page.getByRole('button', { name: '開放報名' }).click(); await page.locator('.qr').waitFor();
   const entry = (await page.locator('.qr code').textContent())!;
-  const join = async (url: string, i: number) => {
+  const join = async (url: string, i: number, lost = false) => {
     const ctx = await browser.newContext({ locale: 'zh-TW', timezoneId: 'Asia/Taipei' }), g = await ctx.newPage(), b = watch(g); await fakeIp(g); await g.goto(url); await expect(g.locator('.brandmark')).toBeVisible();
-    await g.getByLabel('姓名').fill('報名者' + i); await g.getByLabel('Email').fill(`join${i}@mail.test`); await g.locator('.signup .check input').check(); await g.locator('.signup .go').click(); await g.locator('.ticket').waitFor(); return { ctx, g, b };
+    await g.getByLabel('姓名').fill('報名者' + i); await g.getByLabel('Email').fill(`join${i}@mail.test`); await g.locator('.signup .check input').check(); if (lost) { await g.route(/\/api\/e\/[a-z0-9]{10}$/, async r => { expect((await r.fetch()).status()).toBe(201); await r.abort(); }, { times: 1 }); await g.locator('.signup .go').click(); await expect(g.locator('.signup [role=alert]')).not.toHaveText(''); b.length = 0; } // 報名成功但沒收到回應，再送一次要拿到編號
+    await g.locator('.signup .go').click(); await g.locator('.ticket').waitFor(); return { ctx, g, b };
   };
   const a = await join(entry + '?s=line', 1), share = (await a.g.locator('.invite code').textContent())!; expect(share).toContain('?r=');
   await a.ctx.route('https://example.com/**', r => r.fulfill({ body: 'ok' })); const hit = a.g.waitForResponse(r => r.url().endsWith('/hit')); await a.g.getByRole('link', { name: '逛逛官網' }).click(); expect((await hit).status()).toBe(200);
-  const b = await join(share, 2); expect([...a.b, ...b.b]).toEqual([]); await b.ctx.close();
+  const b = await join(share, 2, true); expect([...a.b, ...b.b]).toEqual([]); await b.ctx.close();
   await page.getByText(/^報名名單 \d+ 人/).click(); await page.getByRole('button', { name: '重新整理' }).click(); await expect(page.getByText('邀請了 1 人')).toBeVisible();
   await page.getByText('活動成效').click(); await expect(page.locator('.stats')).toContainText('LINE'); await expect(page.locator('.stats')).toContainText('朋友邀請'); await expect(page.locator('.stats table').last()).toContainText('逛逛官網1'); await expect(page.locator('.nums dd')).toHaveText(['2', '2', '100%']);
   // 開獎，通知得獎者，記錄進度

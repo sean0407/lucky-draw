@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { datesOf, type Dates, code, owned } from './campaigns';
 import { canonical } from './draw';
 import { sweep } from './retention';
@@ -36,6 +37,10 @@ export async function signUp(slug: string, s: SignupInput, via = 'direct'): Prom
     if (!(await tx`select 1 from campaigns where slug = ${slug} for update`).length) throw new ApiError(404, 'notFound');
     // 等鎖的時候可能已經過了截止時間，拿到鎖之後才看時鐘
     const [c] = await tx`select id, title, organizer, prizes, page, page_open, page_rev, retention_days, closes_at, status, closes_at > clock_timestamp() as intime from campaigns where slug = ${slug}`;
+    // 上次其實報名成功，只是回應沒送到：信箱和這台裝置的隨機代碼都相同才回傳編號，只知道信箱的人拿不到。
+    // 放在其他檢查之前，剛好截止或頁面改版也拿得回來
+    const retry = s.retry ? createHash('sha256').update(s.retry).digest('hex') : null;
+    if (retry) { const [x] = await tx`select code, share from signups where campaign_id = ${c.id} and email_key = ${s.emailKey} and retry_hash = ${retry}`; if (x) return { code: x.code, share: x.share }; }
     if (!c.page_open || !c.intime || c.status !== 'draft') throw new ApiError(409, 'closed');
     if (c.page_rev !== s.rev) throw new ApiError(409, 'pageChanged');
     const fields = (c.page as Page).fields;
@@ -47,7 +52,7 @@ export async function signUp(slug: string, s: SignupInput, via = 'direct'): Prom
     const no = code(8), share = code(8);
     // 邀請人必須是同一個活動裡的報名者；邀請功能沒開或代碼不對就當作沒有邀請人
     const ref = s.ref && (c.page as Page).invite > 0 && (await tx`select 1 from signups where campaign_id = ${c.id} and share = ${s.ref}`).length ? s.ref : null;
-    const r = await tx`insert into signups ${tx({ campaign_id: c.id, code: no, share, ref, name: s.name, email: s.email, email_key: s.emailKey, answers: tx.json(fields.map((_, i) => s.answers[i] ?? '')), page_rev: c.page_rev } as any)} on conflict (campaign_id, email_key) do nothing returning 1`;
+    const r = await tx`insert into signups ${tx({ campaign_id: c.id, code: no, share, ref, name: s.name, email: s.email, email_key: s.emailKey, answers: tx.json(fields.map((_, i) => s.answers[i] ?? '')), page_rev: c.page_rev, retry_hash: retry } as any)} on conflict (campaign_id, email_key) do nothing returning 1`;
     if (!r.length) throw new ApiError(409, 'already');
     await count(tx as any, c.id, 'signup', via);
     return { code: no, share };

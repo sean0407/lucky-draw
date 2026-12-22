@@ -95,7 +95,7 @@ export function cleanPage(v: any): PageInput {
   return { page, open, closesAt, retentionDays };
 }
 
-export type SignupInput = { name: string; email: string; emailKey: string; answers: string[]; rev: number; ref: string | null };
+export type SignupInput = { name: string; email: string; emailKey: string; answers: string[]; rev: number; ref: string | null; retry?: string | null };
 // 全形字、國際化網域、結尾的點都統一成同一種寫法。不是網域就丟出錯誤
 export const mailHost = (email: string) => new URL('http://' + email.slice(email.lastIndexOf('@') + 1).normalize('NFKC')).hostname.replace(/\.+$/, '');
 export function isEmail(x: string): boolean { if (!/^[^\s@]+@[^\s@/?#\\:%[\]]+\.[^\s@/?#\\:%[\]]+$/.test(x)) return false; try { return Boolean(mailHost(x)); } catch { return false; } }
@@ -111,5 +111,5 @@ export function cleanSignup(v: any): SignupInput {
   if (!isEmail(email)) throw new InvalidInput('email');
   if (v?.consent !== true) throw new InvalidInput('consent');
   const answers = (Array.isArray(v?.answers) ? v.answers : []).slice(0, L.fields).map((x: unknown) => str(x, L.answer, 'fieldLong'));
-  return { name, email, emailKey: emailKey(email), answers, rev: Number(v?.rev), ref: typeof v?.ref === 'string' && /^[a-z0-9]{8}$/.test(v.ref) ? v.ref : null };
+  return { name, email, emailKey: emailKey(email), answers, rev: Number(v?.rev), ref: typeof v?.ref === 'string' && /^[a-z0-9]{8}$/.test(v.ref) ? v.ref : null, retry: typeof v?.retry === 'string' && /^[0-9a-f-]{36}$/.test(v.retry) ? v.retry : null };
 }
