@@ -1,6 +1,18 @@
 node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.data/
+test-results/
+playwright-report/
 .env
 .env*
 !.env.example
 .vercel/
 .DS_Store
+
+# 內部規劃與審查紀錄，只留在本機與私人 repo
+.scratch/
+.open-next/
+.wrangler/
+.dev.vars*

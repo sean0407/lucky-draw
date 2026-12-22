@@ -1,48 +1,64 @@
 # 抽獎小幫手（lucky-draw）
 
-社群留言抽獎工具：Facebook 粉專、Instagram 專業帳號、YouTube 一鍵匯入留言，也能貼上或匯入 CSV。抽獎在瀏覽器內用 `crypto.getRandomValues` 執行。
+給品牌與活動方用的抽獎網站，繁中與英文。
 
-## 結構
+- 免登入試抽：貼名單、CSV 或 YouTube 影片網址就能抽，名單只留在瀏覽器。
+- 公開抽獎：登入後建立。名單鎖定時公布指紋並指定一個還沒產生的 [drand](https://drand.love) 公開亂數，開獎後任何人都能在公開頁自己驗算。
+- 活動頁報名：每個活動一個報名網址與 QR code，參加者用報名編號查結果。
+- Discord：匯入對訊息按過表情的人，或一段期間內在頻道發言的人。
+- 全螢幕開獎：名條、轉盤、拉霸、刮刮樂四種動畫，可套用品牌顏色與標誌。
+- 報名頁：邀請加碼、報名後連結、來源統計、防灌水驗證。
+- 得獎圖片、通知得獎者與兌獎進度、指定換人遞補、到期自動刪除個資。
 
-- `public/index.html`：抽獎介面（名單解析、篩選、開獎、紀錄）
-- `public/import.js`：平台匯入。Facebook／IG 用 Facebook JS SDK 登入，在瀏覽器直接呼叫 Graph API；權杖只放在分頁記憶體
-- `api/config.js`：回傳公開設定（FB App ID、Graph 版本、YouTube 是否可用）
-- `api/youtube.js`：伺服器端用 YouTube Data API 讀公開留言（金鑰不出伺服器）
-- `public/privacy.html`：隱私權政策（Meta App 必填）
-- `scripts/dev.mjs`：本機開發伺服器，行為對齊 Vercel
+Facebook、Instagram、Threads 目前不能一鍵匯入（需要 Meta 審核），網站上改為說明活動頁與名單匯入的做法。
 
 ## 本機開發
 
+需要 Node.js 22 以上 與 Postgres（`initdb`、`postgres` 指令，macOS 可用 `brew install postgresql@17`）。
+
 ```bash
-cp .env.example .env.local   # 填入 FB_APP_ID、YT_API_KEY
-npm run dev                  # http://localhost:5173（Facebook 登入要 HTTPS，實際登入請在 Vercel 預覽網址測）
+npm ci
+npm run dev        # http://localhost:5173，自動啟動 .data/pg 的資料庫；登入信寫到 .data/mail.jsonl
+npm run typecheck
 npm test
+npm run test:e2e      # 正式建置＋瀏覽器測試，會連真的 drand；Discord 與 YouTube 用模擬回應
 ```
 
-## 環境變數
+如果出現「套用後又被修改」，代表本機資料庫是舊結構：把 `.data/pg` 移到廢紙簍再重跑。
 
-見 `.env.example`。`FB_APP_ID` 是公開值；`YT_API_KEY` 只放伺服器端（Vercel Environment Variables），不要 commit。
+## 結構
 
-## Meta App 設定
+| 位置 | 內容 |
+|---|---|
+| `src/app/[locale]` | 頁面：首頁、登入、我的抽獎、管理頁、`/v/` 公開頁、`/e/` 報名頁、隱私權 |
+| `src/app/api` | API 與每日清除排程 `/api/cron` |
+| `src/lib/draw.ts`、`verify.ts`、`drand.ts` | 可驗算的開獎，伺服器與瀏覽器共用。改動行為必須加新版本，不能改 v1 |
+| `src/lib/retention.ts` | 保存期限與刪除 |
+| `src/lib/discord.ts`、`youtube.ts` | 平台匯入 |
+| `worker`、`wrangler.jsonc` | Cloudflare 進入點、每日清除排程與部署設定 |
+| `db` | 資料庫結構，每個檔案附 `.down.sql` 回復。**第一次部署後只能新增檔案，不能改舊的** |
 
-1. 到 developers.facebook.com 建立 App（類型選「商家」），加入「Facebook 登入」產品。
-2. 「Facebook 登入 → 設定」的有效 OAuth 重新導向 URI 與「允許的網域」加入正式網址與 `http://localhost:5173`。
-3. 「應用程式設定 → 基本資料」填隱私權政策網址：`https://<網域>/privacy`，也填資料刪除說明網址（同一頁）。
-4. 需要的權限：`pages_show_list`、`pages_read_engagement`、`pages_read_user_content`、`business_management`；IG 另需 `instagram_basic`、`instagram_manage_comments`。
-5. App 在「開發」模式時，只有 App 的管理員、開發者、測試者能登入使用。要開放給其他人，需通過 Meta 應用程式審查與商家驗證。
+## 設定與部署
 
-限制：只能讀你管理的粉專與其連結的 IG 專業帳號；個人帳號的貼文官方 API 不開放。
+環境變數見 `.env.example`，檔案裡有每一項的取得方式。金鑰只放部署平台的環境變數，不進 git。
 
-## YouTube 金鑰
+架在 Cloudflare Workers，資料庫用 Neon。整個程式放在一個 Durable Object 裡執行，原因寫在 `worker/index.ts`。
 
-Google Cloud Console 啟用 YouTube Data API v3，建立 API 金鑰並限制只能用這個 API。每次抓 100 則留言花 1 單位配額（每日預設 10,000），單支影片最多抓 5,000 則。
+```bash
+npm run setup    # 第一次：登入、設定密鑰、更新資料庫、部署
+npm run deploy   # 之後每次；db 資料夾有新檔案時改跑 npm run setup，會先更新資料庫
+```
 
-## 上線前要在部署端設定
+部署不會自動更新資料庫，要先執行：
 
-- **Vercel Firewall 速率限制**：`/api/youtube` 每個 IP 每分鐘 5 次左右。程式內的 Referer 檢查與記憶體限流只是第一道防線，擋不住偽造標頭或多個執行個體。
-- **Google Cloud**：金鑰只允許 YouTube Data API v3，並設每日配額上限與用量警示。
-- `/api/youtube` 成功結果在 CDN 快取 5 分鐘，同一支影片重複查詢不再花配額。
+```bash
+DATABASE_URL=… npm run migrate
+```
 
-## 部署
+## 測試
 
-Vercel 專案已連到這個 GitHub repo：push 到 `main` 會自動部署正式版，其他分支會產生預覽網址。commit 作者 email 要用 GitHub 帳號認得的 email（本 repo 設為 GitHub noreply），否則 Vercel 會擋下部署。
+每個 pull request 都會在 GitHub Actions 跑型別檢查、單元測試與瀏覽器測試（含 320、375、1280 三種寬度的版面檢查）。截圖在該次執行的 `e2e` 附件。
+
+## 授權
+
+[AGPL-3.0](LICENSE)。拋棄式信箱清單來自 [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains)（CC0）。

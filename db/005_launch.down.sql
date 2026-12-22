@@ -1,0 +1,1 @@
+drop table winner_status; drop table campaign_stats; drop index signups_ref; drop index signups_share; alter table signups drop column share, drop column ref; alter table workspaces drop column brand, drop column logo, drop column logo_rev;
