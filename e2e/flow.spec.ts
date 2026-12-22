@@ -104,6 +104,10 @@ test('兩個分頁編輯同一個抽獎：舊分頁不會蓋掉新內容，也�
   await page.getByLabel('活動名稱').fill('舊分頁'); await expect(page.getByText('在別的分頁改過了')).toBeVisible();
   await expect(page.getByRole('button', { name: '鎖定名單並開獎' })).toBeDisabled();
   await page.getByRole('button', { name: '重新載入' }).click(); await expect(page.locator('.bar').getByText('6 人可以抽')).toBeVisible();
+  // 活動頁設定也一樣：這裡存過之後，另一個分頁的舊設定存不進去
+  await b.reload(); for (const x of [page, b]) await x.locator('#entry-page > summary').click();
+  await page.getByLabel('活動介紹').fill('新設定'); await page.getByRole('button', { name: '儲存活動頁' }).click(); await expect(page.getByRole('button', { name: '儲存活動頁' })).toBeDisabled();
+  await b.getByLabel('活動介紹').fill('舊設定'); await b.getByRole('button', { name: '儲存活動頁' }).click(); await expect(b.locator('#entry-page [role=alert]')).toContainText('在別的分頁改過了'); b.on('dialog', x => x.accept().catch(() => {}));
   // 改完馬上離開這一頁，內容仍會存起來
   await page.getByLabel('活動名稱').fill('馬上離開'); const put = page.waitForResponse(r => r.request().method() === 'PUT' && r.ok()); await page.locator('header a').first().click(); await put; await expect(page).toHaveURL(/zh-TW$/);
   await b.reload(); await expect(b.getByLabel('活動名稱')).toHaveValue('馬上離開');

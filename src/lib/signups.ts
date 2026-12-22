@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { datesOf, type Dates, code, owned } from './campaigns';
+import { datesOf, type Dates, code, owned, pageVer, pageVerOf } from './campaigns';
 import { canonical } from './draw';
 import { sweep } from './retention';
 import { brandOf } from './brand';
@@ -59,10 +59,13 @@ export async function signUp(slug: string, s: SignupInput, via = 'direct'): Prom
   }) as Promise<{ code: string; share: string }>;
 }
 
-export async function savePage(id: string, ws: string, p: PageInput): Promise<{ rev: number; dates: Dates }> {
+// seen：畫面載入或上次存好時的設定指紋。tried：這個分頁送過但沒收到回應的內容，其中一次可能已經存成功
+export async function savePage(id: string, ws: string, p: PageInput, from?: { seen: string; tried: PageInput[] }): Promise<{ rev: number; ver: string; dates: Dates }> {
   return db().begin(async t => {
     const tx = t as any, c = await owned(id, ws, tx, true);
     if (c.status !== 'draft') throw new ApiError(409, 'locked');
+    // 別的分頁改過就停下來，不能用舊畫面把已經關閉的報名又打開
+    if (from) { const now = pageVerOf(c); if (now !== from.seen && !from.tried.some(x => pageVer(x.page, x.open, x.closesAt ?? c.closes_at, x.retentionDays) === now)) throw new ApiError(409, 'stale'); }
     if (p.open && !c.organizer) throw new ApiError(400, 'organizer');
     // 截止後仍可修改說明；只是不能把截止時間改成另一個已經過去的時間
     if (p.open && Date.parse(p.closesAt!) <= Date.now() && !(c.page_open && +c.closes_at === Date.parse(p.closesAt!))) throw new ApiError(400, 'closes');
@@ -77,8 +80,8 @@ export async function savePage(id: string, ws: string, p: PageInput): Promise<{ 
     if ((used || c.removed > 0) && (c.page.invite ?? 0) !== p.page.invite) throw new ApiError(409, 'inviteUsed'); // 參加規則不能中途改
     if (used && p.retentionDays > c.retention_days) throw new ApiError(409, 'retentionUsed');
     const [r] = await tx`update campaigns set page = ${tx.json(p.page)}, page_open = ${p.open}, closes_at = ${closesAt}, retention_days = ${p.retentionDays}, page_rev = page_rev + 1, updated_at = now() where id = ${id} returning *`;
-    return { rev: r.page_rev, dates: datesOf(r, used) };
-  }) as Promise<{ rev: number; dates: Dates }>;
+    return { rev: r.page_rev, ver: pageVerOf(r), dates: datesOf(r, used) };
+  }) as Promise<{ rev: number; ver: string; dates: Dates }>;
 }
 
 export async function saveImage(id: string, ws: string, b: Buffer | null) {

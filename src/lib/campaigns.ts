@@ -8,7 +8,7 @@ import { planOf } from './plan';
 import { applyRules, maskName } from './filter';
 import { signupEntry } from './entry';
 import { norm } from './parse';
-import { activeWinners, canonical, commitment, wonKey, validReplace, labelHash, listHash, runDraw, ticketHash, type DrawSpec, type Label, type PrizeResult, type Ticket } from './draw';
+import { activeWinners, canonical, hash, commitment, wonKey, validReplace, labelHash, listHash, runDraw, ticketHash, type DrawSpec, type Label, type PrizeResult, type Ticket } from './draw';
 import { fetchRound, futureRound, QUICKNET, randomnessOf, roundTime, verifyBeacon, type Beacon } from './drand';
 import { ApiError } from './http';
 import { sweep } from './retention';
@@ -37,6 +37,10 @@ async function putEntries(tx: postgres.Sql, id: string, entries: Entry[]) {
 // 保存期限從最早一批社群匯入算起；沒說時間就沿用原本的，不能因為重新存檔就往後延
 const socialAt = (c: CampaignInput, old: Date | null) => (c.entries.some(e => SOCIAL.includes(e.source)) ? c.importedAt ?? old ?? new Date() : null);
 
+// 活動頁設定的指紋：存檔時拿來確認別的分頁沒有改過。只看設定內容，同一個分頁改標題或換圖片不受影響
+export const pageVer = (page: any, open: boolean, closesAt: Date | string | null, retentionDays: number) => hash(canonical({ page: { ...EMPTY_PAGE, ...page }, open, closesAt: closesAt ? new Date(closesAt).toISOString() : null, retentionDays }));
+export const pageVerOf = (c: any) => pageVer(c.page, c.page_open, c.closes_at, c.retention_days);
+
 export async function createCampaign(ws: string, c: CampaignInput) {
   const sql = db();
   const row = await sql.begin(async t => {
@@ -44,11 +48,11 @@ export async function createCampaign(ws: string, c: CampaignInput) {
     // 鎖住工作區，同時送出很多次也不會超過上限
     const [w] = await tx`select plan from workspaces where id = ${ws} for update`;
     if ((await tx`select count(*)::int as n from campaigns where workspace_id = ${ws} and status = 'draft'`)[0].n >= planOf(w.plan).drafts) throw new ApiError(409, 'tooManyDrafts');
-    const [r] = await tx`insert into campaigns ${tx({ slug: code(10), workspace_id: ws, title: c.title, organizer: c.organizer, prizes: tx.json(c.prizes), rules: tx.json(c.rules), partial: c.partial, social_at: socialAt(c, null) } as any)} returning id, slug`;
+    const [r] = await tx`insert into campaigns ${tx({ slug: code(10), workspace_id: ws, title: c.title, organizer: c.organizer, prizes: tx.json(c.prizes), rules: tx.json(c.rules), partial: c.partial, social_at: socialAt(c, null) } as any)} returning *`;
     await putEntries(tx, r.id, c.entries);
     return r;
   });
-  return { id: row.id as string, slug: row.slug as string };
+  return { id: row.id as string, slug: row.slug as string, pageVer: pageVerOf(row) };
 }
 
 // 所有管理功能都經過這裡：不屬於這個工作區的活動一律當作不存在
@@ -247,7 +251,7 @@ export const datesOf = (c: any, used: boolean): Dates => {
   // 整個抽獎更早刪除時，社群資料也在那天一起刪，不再顯示較晚的日期
   return { deleteAt, socialUntil: social && deleteAt && social >= deleteAt ? null : social };
 };
-export type OwnerCampaign = { id: string; slug: string; title: string; organizer: string; prizes: Prize[]; rules: Rules; partial: Source[]; importedAt: string | null; status: 'draft' | 'locked'; entries: Entry[]; excluded: Record<string, number>; version: number; people: number; page: Page; open: boolean; pageRev: number; closesAt: string | null; retentionDays: number; image: boolean; site: string | null; purged: boolean; deleteAt: string | null; socialUntil: string | null; brand: Brand; handling: Record<string, Handling>; draws: (PublicDraw & { names: Record<string, string>; contacts: Record<string, Contact> })[] };
+export type OwnerCampaign = { id: string; slug: string; title: string; organizer: string; prizes: Prize[]; rules: Rules; partial: Source[]; importedAt: string | null; status: 'draft' | 'locked'; entries: Entry[]; excluded: Record<string, number>; version: number; people: number; page: Page; open: boolean; pageRev: number; pageVer: string; closesAt: string | null; retentionDays: number; image: boolean; site: string | null; purged: boolean; deleteAt: string | null; socialUntil: string | null; brand: Brand; handling: Record<string, Handling>; draws: (PublicDraw & { names: Record<string, string>; contacts: Record<string, Contact> })[] };
 // 兌獎進度只有主辦方看得到，不影響開獎結果
 export type Handling = 'contacted' | 'replied' | 'sent';
 export async function setHandling(id: string, ws: string, prize: string, h: string, status: string) {
@@ -274,6 +278,6 @@ export async function ownerCampaign(id: string, ws: string): Promise<OwnerCampai
   const [{ n }] = await sql`select count(*)::int as n from participants where campaign_id = ${id}`;
   const used = c.status === 'draft' && (await sql`select 1 from signups where campaign_id = ${id} limit 1`).length > 0;
   const handling = Object.fromEntries((await sql`select prize, h, status from winner_status where campaign_id = ${id}`).filter(r => activeWinners(draws as any, r.prize).includes(r.h)).map(r => [wonKey(r.prize, r.h), r.status as Handling]));
-  return { brand: await brandOf(ws), handling, page: { ...EMPTY_PAGE, ...c.page }, open: c.page_open, pageRev: c.page_rev, closesAt: c.closes_at?.toISOString() ?? null, retentionDays: c.retention_days, image: Boolean(c.image), site: process.env.APP_URL?.replace(/\/$/, '') || null, purged: Boolean(c.purged_at), ...datesOf(c, used), id, slug: c.slug, title: c.title, organizer: c.organizer, prizes: c.prizes, rules: c.rules, partial: c.partial, importedAt: c.social_at?.toISOString() ?? null, status: c.status, entries: c.status === 'draft' ? await loadEntries(sql, id) : [], excluded: c.excluded, version: c.version, people: n, draws: draws.map(d => ({ ...d, names, contacts })) };
+  return { brand: await brandOf(ws), handling, page: { ...EMPTY_PAGE, ...c.page }, open: c.page_open, pageRev: c.page_rev, pageVer: pageVerOf(c), closesAt: c.closes_at?.toISOString() ?? null, retentionDays: c.retention_days, image: Boolean(c.image), site: process.env.APP_URL?.replace(/\/$/, '') || null, purged: Boolean(c.purged_at), ...datesOf(c, used), id, slug: c.slug, title: c.title, organizer: c.organizer, prizes: c.prizes, rules: c.rules, partial: c.partial, importedAt: c.social_at?.toISOString() ?? null, status: c.status, entries: c.status === 'draft' ? await loadEntries(sql, id) : [], excluded: c.excluded, version: c.version, people: n, draws: draws.map(d => ({ ...d, names, contacts })) };
 }
 

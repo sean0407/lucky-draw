@@ -155,8 +155,8 @@ function Again({ c }: { c: OwnerCampaign }) {
   async function go() {
     setBusy(true);
     try {
-      const { id } = await call<{ id: string }>('/api/campaigns', 'POST', { title: c.title, organizer: c.organizer, prizes: c.prizes, rules: { ...c.rules, block: [], deadline: null }, entries: [], as: user });
-      if (!c.purged) await call(`/api/campaigns/${id}/page`, 'PUT', { ...c.page, open: false, closesAt: null, retentionDays: c.retentionDays }).catch(() => toast(t.againPartial));
+      const { id, pageVer } = await call<{ id: string; pageVer: string }>('/api/campaigns', 'POST', { title: c.title, organizer: c.organizer, prizes: c.prizes, rules: { ...c.rules, block: [], deadline: null }, entries: [], as: user });
+      if (!c.purged) await call(`/api/campaigns/${id}/page`, 'PUT', { ...c.page, open: false, closesAt: null, retentionDays: c.retentionDays, seen: pageVer }).catch(() => toast(t.againPartial));
       router.push(`/${locale}/campaigns/${id}`);
     } catch (e) { toast(errText(t, e)); setBusy(false); }
   }

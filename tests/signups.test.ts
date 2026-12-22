@@ -50,6 +50,16 @@ it('AC4：沒填主辦單位、辦法、聯絡方式或截止時間，不能開�
   expect(await S.entryPage(c.slug)).toBeNull(); // 沒開放過就看不到
 });
 
+it('活動頁設定：舊分頁不能把已關閉的報名又打開；改標題不影響；自己存過但沒收到回應可以接著存', async () => {
+  const c = await camp(), at = soon(), a = pageIn({ closesAt: at }), shut = pageIn({ closesAt: at, open: false }), save = (p: any, seen: string, tried: any[] = []) => S.savePage(c.id, ws, p, { seen, tried });
+  expect((await C.ownerCampaign(c.id, ws)).pageVer).toBe(c.pageVer);
+  const one = await save(a, c.pageVer), two = await save(shut, one.ver);
+  expect(await err(save(a, one.ver))).toBe('stale'); expect((await C.ownerCampaign(c.id, ws)).open).toBe(false); expect(await err(save(a, ''))).toBe('stale');
+  await C.updateCampaign(c.id, ws, cleanCampaign({ title: '新標題', organizer: '品牌', prizes: [{ name: '獎', qty: 1 }], entries: [] }), 1); expect((await C.ownerCampaign(c.id, ws)).pageVer).toBe(two.ver);
+  const b = pageIn({ closesAt: at, intro: 'B' }), d = pageIn({ closesAt: at, intro: 'D' }); await save(b, two.ver); // 回應遺失
+  expect(await err(save(d, two.ver))).toBe('stale'); await save(d, two.ver, [b]); expect((await C.ownerCampaign(c.id, ws)).page.intro).toBe('D');
+});
+
 it('報名成功但回應沒送到：同一台裝置重送拿回同一個編號；只知道信箱或只有代碼都拿不到', async () => {
   const c = await opened(), k = crypto.randomUUID(), first = await S.signUp(c.slug, one('r', c.rev, { retry: k }));
   expect(await S.signUp(c.slug, one('r', c.rev, { retry: k }))).toEqual(first); expect((await S.listSignups(c.id, ws))!.length).toBe(1);

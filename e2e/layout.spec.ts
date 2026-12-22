@@ -4,6 +4,7 @@ import { fakeIp, mailLink, newEmail } from './login';
 const LONG = 'Verylongunbrokenaccountname_1234567890_abcdefghij';
 const long = Array.from({ length: 60 }, (_, i) => `${i % 3 ? '超長名字的參加者先生小姐' : LONG}${i}：${'這是一段很長的留言，'.repeat(12)}`).join('\n');
 async function check(page: Page, name: string) {
+  await page.waitForFunction(() => document.readyState === 'complete' && document.styleSheets.length > 0); // 樣式載入前量到的尺寸不準
   const r = await page.evaluate(() => {
     const vis = (e: Element) => (e as HTMLElement).checkVisibility({ visibilityProperty: true });
     const root = document.querySelector('dialog[open]') ?? document.documentElement;
@@ -12,7 +13,7 @@ async function check(page: Page, name: string) {
     const small = [...root.querySelectorAll('button,.btn,input:not([hidden]),select')].filter(e => vis(e) && e.getBoundingClientRect().height < 24).map(e => e.outerHTML.slice(0, 80));
     const clipped = [...root.querySelectorAll('button,.btn')].filter(e => vis(e) && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
     // 靠右排列的按鈕會從左邊超出去，頁面不會出現橫向捲軸，要另外量
-    const box = root.getBoundingClientRect(), outside = [...root.querySelectorAll('button,.btn,input:not([hidden]),select')].filter(e => { const b = e.getBoundingClientRect(); return vis(e) && b.width > 1 && (b.left < Math.max(0, box.left) + 4 || b.right > Math.min(innerWidth, box.right) - 4); }).map(e => e.textContent || e.id);
+    const box = root.getBoundingClientRect(), outside = [...root.querySelectorAll('button,.btn,input:not([hidden]),select')].filter(e => { const b = e.getBoundingClientRect(); return vis(e) && !e.closest('[aria-hidden=true]') && b.width > 1 && (b.left < Math.max(0, box.left) + 4 || b.right > Math.min(innerWidth, box.right) - 4); }).map(e => e.textContent || e.id);
     return { over, squeezed, small, clipped, outside };
   });
   await page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: !(await page.locator('dialog[open]').count()) });

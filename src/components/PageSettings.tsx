@@ -19,16 +19,23 @@ export function PageSettings({ c, onSaved, before, title, organizer, prizes }: {
   const field = (i: number, x: Partial<Page['fields'][0]>) => edit({ fields: p.fields.map((y, j) => (j === i ? { ...y, ...x } : y)) });
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h); }, [dirty]);
   const payload = (want: boolean) => ({ ...p, links: p.links.filter(l => l.label.trim() || l.url.trim()), open: want, closesAt: closes ? new Date(closes).toISOString() : null, retentionDays: +days });
+  // 帶著上次看到的設定指紋存檔；沒收到回應的內容留著，下次一起送，自己存過的才不會被當成別的分頁改的
+  const seen = useRef(c.pageVer), tried = useRef<object[]>([]);
+  async function send(want: boolean) {
+    const x = payload(want), old = tried.current; tried.current = [...old, x].slice(-4);
+    const r = await call<{ rev: number; ver: string; dates: Dates }>(`/api/campaigns/${c.id}/page`, 'PUT', { ...x, seen: seen.current, tried: old });
+    seen.current = r.ver; tried.current = []; return r;
+  }
   // 站內換頁時還沒存的設定直接送出；送不出去就提醒
   const leave = useRef(() => {});
-  leave.current = () => { if (dirty) call(`/api/campaigns/${c.id}/page`, 'PUT', payload(open)).catch(e => { if (e?.code !== 'notFound') toast(t.pageLost); }); };
+  leave.current = () => { if (dirty) send(open).catch(e => { if (e?.code !== 'notFound') toast(t.pageLost); }); };
   useEffect(() => () => leave.current(), []);
   async function save(want: boolean) {
     const at = rev.current;
     setBusy(true); setErr('');
     try {
       await before(); // 先把標題、主辦單位存好
-      const r = await call<{ rev: number; dates: Dates }>(`/api/campaigns/${c.id}/page`, 'PUT', payload(want));
+      const r = await send(want);
       setVer(r.rev); setOpen(want); if (rev.current === at) setDirty(false); onSaved({ open: want, fields: p.fields.filter(f => f.label.trim()), links: p.links.filter(l => l.label.trim()), dates: r.dates }); toast(want === open ? t.savedState : want ? t.pageOpened : t.pageClosed);
     } catch (e) { setErr(errText(t, e)); } finally { setBusy(false); }
   }
