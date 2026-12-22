@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { migrate } from './migrate.mjs';
+import { secretNames } from './secrets.mjs';
 
 const W = 'node_modules/.bin/wrangler', env = { ...process.env, WRANGLER_SEND_METRICS: 'false' };
 const run = (...a) => { if (spawnSync(W, a, { stdio: 'inherit', env }).status) process.exit(1); };
@@ -25,11 +26,7 @@ const stop = (m, e) => { console.error(m + (e?.code ? `（${e.code}）` : '')); 
 
 console.log('\n1/4 登入 Cloudflare'); if (!out(['whoami']).ok) run('login');
 // 讀不到清單就停：當成空的會把正式環境的密鑰換掉，所有人都會被登出
-function listed() {
-  const r = out(['secret', 'list', '--format', 'json']);
-  if (!r.ok) { if (/10007|does not exist/i.test(r.text)) return []; stop('讀不到 Cloudflare 上已設定的項目，請稍後重跑'); }
-  try { return JSON.parse(r.text.slice(r.text.indexOf('['), r.text.lastIndexOf(']') + 1)).map(x => x.name); } catch { stop('看不懂 Cloudflare 回傳的清單，先不繼續'); }
-}
+const listed = () => secretNames(spawnSync(W, ['secret', 'list', '--format', 'json'], { encoding: 'utf8', env })) ?? stop('讀不到 Cloudflare 上已設定的項目，請稍後重跑');
 const names = listed(), set = {}, missing = k => !names.includes(k);
 
 console.log('\n2/4 資料庫');

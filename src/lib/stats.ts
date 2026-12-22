@@ -11,10 +11,10 @@ export const cleanSource = (s: unknown) => { const k = typeof s === 'string' ? s
 export async function count(sql: postgres.Sql, id: string, kind: Kind, key: string) {
   await sql`insert into campaign_stats (campaign_id, day, kind, key, n) values (${id}, (now() at time zone 'Asia/Taipei')::date, ${kind}, ${key}, 1) on conflict (campaign_id, day, kind, key) do update set n = campaign_stats.n + 1`;
 }
-export async function hit(slug: string, kind: 'view' | 'click', key: string) {
+export async function hit(slug: string, kind: 'view' | 'click', key: any) {
   if (!/^[a-z0-9]{10}$/.test(slug)) return;
   const [c] = await db()`select id, page from campaigns where slug = ${slug} and status = 'draft' and page_open and closes_at > now()`;
-  if (c && (kind === 'view' || (c.page.links ?? []).some((l: any) => l.id === key))) await count(db(), c.id, kind, key);
+  if (c && (kind === 'view' || (c.page.links ?? []).some((l: any) => l.id === key))) await count(db(), c.id, kind, kind === 'view' ? cleanSource(key) : key);
 }
 export async function statsOf(id: string, ws: string): Promise<Stat[]> {
   await owned(id, ws);

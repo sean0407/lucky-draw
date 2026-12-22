@@ -1,3 +1,5 @@
+import { trusted } from '../worker/headers';
+import { secretNames } from '../scripts/secrets.mjs';
 import { crc32 } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -100,7 +102,7 @@ it('防灌水：沒算題目、答案重複用、別的活動的題目、過期�
 it('成效統計：只有次數，來源名稱會清理、不會無限長大；別人看不到', async () => {
   const c = await opened({ links: [{ id: 'aaaaaaaa', label: '官網', url: 'https://x.test' }, { id: 'bbbbbbbb', label: 'IG', url: 'https://i.test' }] });
   // 自由填寫的來源可能是姓名或電話，一律歸到 other，不會原樣存下來
-  for (const s of ['LINE', 'line', '', '<script>', 'wang-xiaoming', '0912-345-678', '__proto__']) await T.hit(c.slug, 'view', T.cleanSource(s));
+  for (const s of ['LINE', 'line', '', '<script>', 'wang-xiaoming', '0912-345-678', '__proto__']) await T.hit(c.slug, 'view', s);
   for (const k of ['bbbbbbbb', 'cccccccc', '0', '__proto__']) await T.hit(c.slug, 'click', k);
   await S.signUp(c.slug, one('a', c.rev), 'line');
   const n = async (k: string, key: string) => (await T.statsOf(c.id, ws)).filter(x => x.kind === k && x.key === key).reduce((a, x) => a + x.n, 0);
@@ -177,4 +179,13 @@ it('005 可以復原後再套用', async () => {
   const f = (n: string) => readFileSync(new URL(`../db/${n}`, import.meta.url), 'utf8');
   await sql.begin(async tx => { await tx.unsafe(f('005_launch.down.sql')); await tx.unsafe(f('005_launch.sql')); });
   expect((await sql`select count(*)::int as n from campaign_stats`)[0].n).toBe(0);
+});
+
+it('正式環境一律覆寫來源位址；設定腳本讀不到清單時不會當成空的', async () => {
+  const req = new Request('http://x.test', { headers: { 'x-real-ip': '6.6.6.6', 'x-forwarded-for': '6.6.6.6', 'x-forwarded-host': 'evil.test', 'cf-connecting-ip': '1.2.3.4' } });
+  for (const env of [{ DEPLOYED: '1', TEST_IP: '1' }, { DEPLOYED: '1' }, {}]) { const h = trusted(req, env); expect([h.get('x-real-ip'), h.get('x-forwarded-for'), h.get('x-forwarded-host')]).toEqual(['1.2.3.4', null, null]); }
+  expect(trusted(new Request('http://x.test', { headers: { 'x-real-ip': '6.6.6.6' } }), {}).get('x-real-ip')).toBe(null); expect(trusted(req, { DEPLOYED: '', TEST_IP: '1' }).get('x-real-ip')).toBe('6.6.6.6');
+  expect(secretNames({ status: 0, stdout: '[{"name":"A","type":"secret_text"}]\n', stderr: '[WARNING] old [version]' })).toEqual(['A']); expect(secretNames({ status: 0, stdout: '[]', stderr: '' })).toEqual([]);
+  expect(secretNames({ status: 1, stdout: '', stderr: 'This Worker does not exist on your account. [code: 10007]' })).toEqual([]);
+  for (const x of [{ status: 1, stdout: '', stderr: 'fetch failed' }, { status: 0, stdout: '<html>', stderr: '' }, { status: null, stdout: '', stderr: '' }]) expect(secretNames(x as any)).toBe(null);
 });

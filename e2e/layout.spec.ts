@@ -11,10 +11,12 @@ async function check(page: Page, name: string) {
     const squeezed = [...root.querySelectorAll('p,b,h1,h2,h3,label,button,a,summary,small,dt,dd,li,span')].filter(e => { if (!vis(e) || [...e.children].length) return false; const s = (e.textContent ?? '').trim(), b = e.getBoundingClientRect(); return s.length > 3 && b.width > 0 && b.width < 40 && b.height > 60; }).map(e => e.textContent);
     const small = [...root.querySelectorAll('button,.btn,input:not([hidden]),select')].filter(e => vis(e) && e.getBoundingClientRect().height < 24).map(e => e.outerHTML.slice(0, 80));
     const clipped = [...root.querySelectorAll('button,.btn')].filter(e => vis(e) && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
-    return { over, squeezed, small, clipped };
+    // 靠右排列的按鈕會從左邊超出去，頁面不會出現橫向捲軸，要另外量
+    const box = root.getBoundingClientRect(), outside = [...root.querySelectorAll('button,.btn,input:not([hidden]),select')].filter(e => { const b = e.getBoundingClientRect(); return vis(e) && b.width > 1 && (b.left < Math.max(0, box.left) + 4 || b.right > Math.min(innerWidth, box.right) - 4); }).map(e => e.textContent || e.id);
+    return { over, squeezed, small, clipped, outside };
   });
   await page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: !(await page.locator('dialog[open]').count()) });
-  expect(r, name).toEqual({ over: false, squeezed: [], small: [], clipped: [] });
+  expect(r, name).toEqual({ over: false, squeezed: [], small: [], clipped: [], outside: [] });
 }
 for (const lang of ['zh-TW', 'en']) for (const [w, h] of [[320, 568], [375, 812], [1280, 800]]) test(`版面 ${lang} ${w}`, async ({ page, browser }) => {
   const en = lang === 'en', id = `${lang}-${w}`;

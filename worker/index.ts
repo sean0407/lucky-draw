@@ -6,21 +6,21 @@ import { DurableObject } from 'cloudflare:workers';
 // @ts-ignore 建置後才會產生
 import app from '../.open-next/worker.js';
 
+import { trusted } from './headers';
+
 type Env = { APP: DurableObjectNamespace; CRON_SECRET?: string; TEST_IP?: string; DEPLOYED?: string };
 export class App extends DurableObject<Env> {
-  fetch(req: Request): Promise<Response> { return app.fetch(req, this.env, this.ctx); }
+  async fetch(req: Request): Promise<Response> {
+    try { return await app.fetch(req, this.env, this.ctx); }
+    catch (e) { console.error('worker', (e as Error)?.name); return Response.json({ error: 'server' }, { status: 500 }); } // 錯誤內容可能帶個資，只記種類
+  }
 }
 // 只用一個物件：免費額度剛好夠一個物件整天在線
 const stub = (env: Env) => env.APP.get(env.APP.idFromName('main'), { locationHint: 'apac-se' as DurableObjectLocationHint });
 
 export default {
   fetch(req, env) {
-    // 訪客自己送的來源位址一律不採用，只用 Cloudflare 給的
-    const h = new Headers(req.headers), ip = req.headers.get('cf-connecting-ip');
-    if (env.DEPLOYED || env.TEST_IP !== '1') { // 正式環境就算誤設 TEST_IP 也不採用
-      h.delete('x-real-ip'); if (ip) h.set('x-real-ip', ip); }
-    for (const k of ['x-forwarded-for', 'x-forwarded-host']) h.delete(k);
-    return stub(env).fetch(new Request(req, { headers: h, redirect: 'manual' }));
+    return stub(env).fetch(new Request(req, { headers: trusted(req, env), redirect: 'manual' }));
   },
   async scheduled(_, env) {
     const r = await stub(env).fetch('https://internal/api/cron', { headers: { authorization: `Bearer ${env.CRON_SECRET ?? ''}` } });

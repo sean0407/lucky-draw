@@ -3,12 +3,12 @@ import { auth, safeNext } from '@/lib/auth';
 import { ApiError, body, ipOf, json, limitKey, rateLimit } from '@/lib/http';
 import { isLocale } from '@/lib/i18n';
 import { mailEnabled } from '@/lib/mail';
-import { emailKey } from '@/lib/validate';
+import { emailKey, isEmail } from '@/lib/validate';
 
 export const POST = (req: Request) => route(async () => {
   const b = await body(req, 2000), email = String(b?.email ?? '').trim().toLowerCase();
   if (!mailEnabled()) throw new ApiError(503, 'mailOff');
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, 'email');
+  if (email.length > 254 || !isEmail(email)) throw new ApiError(400, 'email');
   const locale = isLocale(b?.locale) ? b.locale : 'zh-TW';
   await rateLimit(req, 'login', 5);
   // 同一來源對同一信箱每小時 5 封；同一信箱（含 + 與點的變形）總共 20 封，避免被轟炸，也不會輕易被別人鎖住

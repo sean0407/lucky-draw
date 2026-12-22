@@ -72,7 +72,6 @@ export function cleanCampaign(v: any): CampaignInput {
 
 // 只收 https 網址，擋掉 javascript: 這類連結
 const link = (v: unknown) => { const s = str(v, 500, 'links'); if (!s) return ''; try { const u = new URL(s); if (u.protocol !== 'https:' || u.username) throw 0; return u.href; } catch { throw new InvalidInput('links'); } };
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export type PageInput = { page: Page; open: boolean; closesAt: string | null; retentionDays: number };
 export function cleanPage(v: any): PageInput {
   const f = Array.isArray(v?.fields) ? v.fields : [];
@@ -87,7 +86,7 @@ export function cleanPage(v: any): PageInput {
   if (page.links.length > L.links || new Set(page.links.map(x => x.id)).size < page.links.length || page.links.some(x => !x.id || !x.label || !x.url)) throw new InvalidInput('links');
   const retentionDays = Number(v?.retentionDays), closesAt = date(v?.closesAt), open = v?.open === true;
   if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) throw new InvalidInput('retention');
-  if (page.contact && !EMAIL.test(page.contact)) throw new InvalidInput('contact');
+  if (page.contact && !isEmail(page.contact)) throw new InvalidInput('contact');
   if (open) {
     if (!page.terms) throw new InvalidInput('terms');
     if (!page.contact) throw new InvalidInput('contact');
@@ -97,16 +96,19 @@ export function cleanPage(v: any): PageInput {
 }
 
 export type SignupInput = { name: string; email: string; emailKey: string; answers: string[]; rev: number; ref: string | null };
+// 全形字、國際化網域、結尾的點都統一成同一種寫法。不是網域就丟出錯誤
+export const mailHost = (email: string) => new URL('http://' + email.slice(email.lastIndexOf('@') + 1).normalize('NFKC')).hostname.replace(/\.+$/, '');
+export function isEmail(x: string): boolean { if (!/^[^\s@]+@[^\s@/?#\\:%[\]]+\.[^\s@/?#\\:%[\]]+$/.test(x)) return false; try { return Boolean(mailHost(x)); } catch { return false; } }
 // 同一個信箱的常見變形（大小寫、+標籤、Gmail 的點）視為同一人
 export function emailKey(email: string): string {
-  const [user, host] = [email.slice(0, email.lastIndexOf('@')), email.slice(email.lastIndexOf('@') + 1)].map(x => x.normalize('NFKC').toLowerCase().replace(/\.+$/, ''));
+  const user = email.slice(0, email.lastIndexOf('@')).normalize('NFKC').toLowerCase(), host = mailHost(email);
   const u = user.split('+')[0] || user;
   return ['gmail.com', 'googlemail.com'].includes(host) ? `${u.replace(/\./g, '')}@gmail.com` : `${u}@${host}`;
 }
 export function cleanSignup(v: any): SignupInput {
   const name = str(v?.name, 60, 'nameLong'), email = str(v?.email, 254, 'email');
   if (!name) throw new InvalidInput('name');
-  if (!EMAIL.test(email)) throw new InvalidInput('email');
+  if (!isEmail(email)) throw new InvalidInput('email');
   if (v?.consent !== true) throw new InvalidInput('consent');
   const answers = (Array.isArray(v?.answers) ? v.answers : []).slice(0, L.fields).map((x: unknown) => str(x, L.answer, 'fieldLong'));
   return { name, email, emailKey: emailKey(email), answers, rev: Number(v?.rev), ref: typeof v?.ref === 'string' && /^[a-z0-9]{8}$/.test(v.ref) ? v.ref : null };

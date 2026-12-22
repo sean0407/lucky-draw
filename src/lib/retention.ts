@@ -27,7 +27,7 @@ async function forget(tx: postgres.Sql, id: string, which: ReturnType<postgres.S
   }
 }
 export async function purge(tx: postgres.Sql, id: string) {
-  await tx`delete from signups where campaign_id = ${id}`; await tx`delete from entries where campaign_id = ${id}`; await tx`delete from page_versions where campaign_id = ${id}`;
+  await tx`delete from signups where campaign_id = ${id}`; await tx`delete from entries where campaign_id = ${id}`; await tx`delete from page_versions where campaign_id = ${id}`; await tx`delete from winner_status where campaign_id = ${id}`;
   await forget(tx, id, tx`true`);
   await tx`update campaigns set purged_at = clock_timestamp(), page = '{}', page_open = false, image = null, social_at = null, save_id = null, rules = rules || '{"hosts":[],"block":[]}' where id = ${id}`;
 }
