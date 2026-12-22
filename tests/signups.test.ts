@@ -54,7 +54,7 @@ it('AC5：報名一次拿到編號；同一人的 Email 變形、過期、關閉
   const c = await opened(), { code: no } = await S.signUp(c.slug, one('x', c.rev, { email: 'Amy.Lin+a@gmail.com' }));
   expect(no).toMatch(/^[a-z0-9]{8}$/);
   expect(emailKey('AMY.LIN@googlemail.com')).toBe('amylin@gmail.com'); expect(emailKey('a.b@x.com')).not.toBe(emailKey('ab@x.com'));
-  expect(emailKey('a@münchen.de')).toBe(emailKey('a@xn--mnchen-3ya.de')); expect(emailKey('a@x.com.')).toBe('a@x.com'); expect(emailKey('a.@x.com')).not.toBe('a@x.com'); expect(['a@x.com', 'a@münchen.de', 'a@mailinator.com/x.com', 'a@x.com:80', 'a@xn--.com', 'a@x'].map(isEmail)).toEqual([true, true, false, false, false, false]);
+  expect(emailKey('a@münchen.de')).toBe(emailKey('a@xn--mnchen-3ya.de')); expect(emailKey('a@x.com.')).toBe('a@x.com'); expect(emailKey('a.@x.com')).not.toBe('a@x.com'); expect(['a@x.com', 'a@münchen.de', 'a@mailinator.com/x.com', 'a@x.com:80', 'a@x<y.com', 'a@x'].map(isEmail)).toEqual([true, true, false, false, false, false]);
   expect(await err(S.signUp(c.slug, one('y', c.rev, { email: 'amylin@gmail.com' })))).toBe('already');
   expect(await err(S.signUp(c.slug, one(1, c.rev, { answers: [''] })))).toBe('required');
   expect(await err(S.signUp(c.slug, one(1, c.rev - 1)))).toBe('pageChanged');
