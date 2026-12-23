@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fakeIp, mailLink, newEmail } from './login';
+import { fakeIp, fillPage, mailLink, newEmail, saved, source } from './login';
 // 塞長資料，檢查：不橫向捲動、文字沒有被擠成直排、彈窗能捲到最下面的按鈕。截圖存到 test-results/shots 逐張看。
 const LONG = 'Verylongunbrokenaccountname_1234567890_abcdefghij';
 const long = Array.from({ length: 60 }, (_, i) => `${i % 3 ? '超長名字的參加者先生小姐' : LONG}${i}：${'這是一段很長的留言，'.repeat(12)}`).join('\n');
@@ -22,36 +22,39 @@ async function check(page: Page, name: string) {
 for (const lang of ['zh-TW', 'en']) for (const [w, h] of [[320, 568], [375, 812], [1280, 800]]) test(`版面 ${lang} ${w}`, async ({ page, browser }) => {
   const en = lang === 'en', id = `${lang}-${w}`;
   await fakeIp(page); await page.setViewportSize({ width: w, height: h });
-  await page.goto(`/${lang}`); await page.locator('details:has(.how) summary').click(); await check(page, `${id}-1-home`);
+  await page.goto(`/${lang}`); await page.locator('.social > summary').click(); await check(page, `${id}-1-home`);
   if (en) { await page.locator('#raw').fill('Alexandra Montgomery-Smith\n' + Array.from({ length: 30 }, (_, i) => `Benjamin ${i}`).join('\n')); } else await page.locator('#raw').fill(Array.from({ length: 30 }, (_, i) => `歐陽小明${i}`).join('\n'));
   for (const [i, k] of ['wheel', 'slot', 'scratch'].entries()) { await page.locator('.plays button').nth(i + 1).click(); await page.locator('.bar .go').click(); await page.waitForTimeout(700); await check(page, `${id}-30-${k}`); await page.keyboard.press('Escape'); await page.locator('.stage footer').waitFor(); if (!i) { await page.waitForTimeout(500); await check(page, `${id}-31-confetti`); } await page.locator('.stage header button').last().click(); }
   await page.locator('.plays button').first().click();
   await page.locator('#raw').fill(long);
-  for (let i = 0; i < 4; i++) { await page.getByRole('button', { name: en ? 'Add a prize' : '增加獎項' }).click(); await page.locator('.prize input[type=text]').nth(i).fill('非常長的獎項名稱 Premium Wireless Noise Cancelling Headphones ' + (i === 1 ? LONG + LONG.slice(0, 5) : i)); }
-  await page.locator('.prize input[type=number]').nth(1).fill('20');
+  for (let i = 0; i < 4; i++) { await page.getByRole('button', { name: en ? 'Add a prize' : '增加獎項' }).click(); await page.locator(`#p${i}`).fill('非常長的獎項名稱 Premium Wireless Noise Cancelling Headphones ' + (i === 1 ? LONG + LONG.slice(0, 5) : i)); }
+  await page.locator('#q1').fill('20');
   await page.locator('details.rules summary').click(); await page.locator('#minTags').fill('1'); await page.locator('#minTags').fill('0');
-  await page.locator('details.fold summary').first().click(); await check(page, `${id}-2-filled`);
+  await page.locator('details.fold > summary').first().click(); await check(page, `${id}-2-filled`); await page.getByRole('button', { name: en ? 'Make tickets' : '變成票' }).click(); await page.waitForTimeout(700); await check(page, `${id}-34-pile`);
   await page.locator('.bar .go').click(); await page.waitForTimeout(500); await check(page, `${id}-3-reel`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(500); await check(page, `${id}-4-result`);
   const last = page.locator('.stage footer .btn').last(); await last.scrollIntoViewIfNeeded(); await expect(last).toBeInViewport();
   await page.locator('.stage header button').last().click();
-  await page.locator('.trust .btn').click();
+  await check(page, `${id}-35-last`); await source(page, 1); await check(page, `${id}-36-open`); await source(page, 0); await page.getByRole('button', { name: en ? 'Create a public draw' : '建立公開抽獎' }).click();
   const email = newEmail().replace('@', '.a.very.long.email.address.for.layout@');
   await page.locator('#email').fill(email); await check(page, `${id}-11-login`); await page.locator('.login form .go').click(); await page.locator('.login [role=status]').waitFor(); await check(page, `${id}-12-sent`);
   await page.goto(await mailLink(email)); await page.locator('.login b').waitFor(); await check(page, `${id}-13-verify`); await page.locator('.login .go').click(); await page.locator('.modal[open]').waitFor(); await check(page, `${id}-15-upload`); await page.locator('.modal .go').click(); await page.locator('.share').waitFor(); await page.locator('#title').fill('超長活動名稱週年慶感謝祭 ' + LONG.slice(0, 40)); await page.locator('#org').fill(LONG + LONG.slice(0, 20)); await check(page, `${id}-5-draft`);
-  await page.locator('.dc summary').click(); await page.locator('.dc > .btn').click(); await page.locator('.dc .batches').waitFor(); await page.locator('#dl').fill('https://discord.com/channels/100/110/111'); await page.locator('#dl ~ .btn').click(); await page.locator('.dc fieldset').waitFor(); await check(page, `${id}-23-discord`);
+  await page.locator('.social > summary').click(); await page.locator('.dc summary').click(); await page.locator('.dc > .btn').click(); await page.locator('.dc .batches').waitFor(); await page.locator('#dl').fill('https://discord.com/channels/100/110/111'); await page.locator('#dl ~ .btn').click(); await page.locator('.dc fieldset').waitFor(); await check(page, `${id}-23-discord`);
   await page.locator('.dc [type=radio]').last().check(); await page.locator('.dc .main').click(); await check(page, `${id}-24-discord-range`); await page.locator('.dc summary').click();
-  // 活動頁
-  await page.locator('#entry-page summary').click(); await page.locator('#pi').fill('這是活動介紹，'.repeat(20) + LONG); await page.locator('#pc').fill(new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 16)); await page.locator('#pm').fill('a.very.long.contact.address.for.layout@brand-example.test');
-  for (let i = 0; i < 5; i++) { await page.locator('#entry-page .prizes ~ .btn').click(); await page.locator('.ask input[type=text]').nth(i).fill(i ? `很長的問題名稱請填寫你的出貨地區 ${i}` : LONG); }
-  await page.locator('.grow-box .check input').check(); for (let i = 0; i < 4; i++) { await page.locator('.grow-box > .btn').click(); await page.locator('.linkrow input').nth(i * 2).fill('很長的連結名稱官方網站 ' + i); await page.locator('.linkrow input').nth(i * 2 + 1).fill('https://example.com/a/very/long/path/' + LONG); }
-  await page.locator('#pt ~ .btn').click(); await page.locator('#entry-page .btn.main').click(); await page.locator('.qr').waitFor();
+  // 報名頁
+  await saved(page); await source(page, 0); await check(page, `${id}-37-page-empty`); await fillPage(page, 90); await page.locator('#pi').fill('這是活動介紹，'.repeat(20) + LONG); await page.locator('#pm').fill('a.very.long.contact.address.for.layout@brand-example.test');
+  const add = (x: string) => page.locator('#entry-page').getByRole('button', { name: x, exact: true }).click();
+  for (let i = 0; i < 5; i++) { await add(en ? 'Add a question' : '增加問題'); await page.locator('.ask input[type=text]').nth(i).fill(i ? `很長的問題名稱請填寫你的出貨地區 ${i}` : LONG); }
+  await page.locator('.grow-box .sw').click(); for (let i = 0; i < 4; i++) { await add(en ? 'Add a link' : '增加連結'); await page.locator('.linkrow input').nth(i * 2).fill('很長的連結名稱官方網站 ' + i); await page.locator('.linkrow input').nth(i * 2 + 1).fill('https://example.com/a/very/long/path/' + LONG); }
+  await page.locator('#entry-page .fold summary').click(); await check(page, `${id}-38-page-filled`);
+  for (let i = 1; i < 4; i++) { await page.locator('.tabs button').nth(i).click(); await check(page, `${id}-39-stage-${i}`); } await page.locator('.tabs button').first().click();
+  await page.locator('.bar .go').click(); await page.locator('.qr').waitFor();
   const entry = (await page.locator('.qr code').textContent())!, g = await browser.newPage(); await fakeIp(g); await g.setViewportSize({ width: w, height: h });
   await g.goto(entry); await check(g, `${id}-16-entry`); await g.locator('#n').fill(LONG); await g.locator('#m').fill('b' + email); await g.locator('.signup .check input').check(); await g.locator('.signup .go').click(); await g.locator('.ticket').waitFor(); await check(g, `${id}-17-ticket`);
-  await page.locator('#entry-page ~ .fold summary').first().click(); await page.locator('#entry-page ~ .fold .btn').first().click(); await page.locator('.entries', { hasText: 'b' + email }).waitFor(); await check(page, `${id}-18-page-settings`);
-  await page.locator('#entry-page ~ .fold summary').last().click(); await page.locator('.stats table').first().waitFor(); await check(page, `${id}-32-stats`);
-  await page.locator('#entry-page ~ .fold .entries .btn').first().click(); await check(page, `${id}-19-remove`); await page.locator('.modal[open] .btn').first().click();
-  await page.locator('.bar .go').click(); await check(page, `${id}-6-confirm`);
+  await page.locator('.signups > summary').click(); await page.locator('.signups .btn').first().click(); await page.locator('.entries', { hasText: 'b' + email }).waitFor(); await check(page, `${id}-18-page-settings`);
+  await page.locator('.effect > summary').click(); await page.locator('.stats table').first().waitFor(); await check(page, `${id}-32-stats`);
+  await page.locator('.signups .entries .btn').first().click(); await check(page, `${id}-19-remove`); await page.locator('.modal[open] .btn').first().click();
+  await page.locator('.tix').getByRole('button', { name: en ? 'Lock list and draw' : '鎖定名單並開獎' }).click(); await check(page, `${id}-6-confirm`);
   await page.locator('.modal[open] .go').click(); await page.locator('.waiting').waitFor(); await check(page, `${id}-7-waiting`);
   await page.locator('.stage').waitFor({ timeout: 45000 }); await page.keyboard.press('Escape'); await page.locator('.stage footer').waitFor(); await page.locator('.stage header button').last().click(); if (w === 1280) { const d: any[] = []; page.on('download', x => d.push(x)); await page.locator('.card .btn', { hasText: en ? 'Download winner image' : '下載得獎圖片' }).click(); await expect.poll(() => d.length).toBeGreaterThan(1); for (const [i, x] of d.entries()) await x.saveAs(`test-results/shots/${id}-card-${i + 1}.png`); } await page.locator('.winners .link').last().click(); await page.locator('#rn').fill(LONG + LONG); await check(page, `${id}-8-locked`); await page.locator('.account .btn.quiet').click(); await check(page, `${id}-21-delete`); await page.keyboard.press('Escape');
   // 換人後的目前得獎名單
@@ -59,5 +62,5 @@ for (const lang of ['zh-TW', 'en']) for (const [w, h] of [[320, 568], [375, 812]
   await page.goto((await page.locator('.share a').getAttribute('href'))!); await page.locator('.verdict.good').nth(1).waitFor(); await page.locator('details.fold summary').first().click(); await check(page, `${id}-9-public`);
   await g.goto(entry); await g.evaluate(() => localStorage.clear()); await g.reload(); await check(g, `${id}-20-closed`); await g.close();
   await page.goto(`/${lang}/campaigns`); await page.locator('.camps').waitFor(); await check(page, `${id}-14-dashboard`); await page.locator('.brand summary').click(); await page.locator('#bc').fill('#ffe94a'); await page.locator('.brand .btn').first().click(); await page.locator('.brand .btn.quiet').waitFor(); await check(page, `${id}-33-brand`); await page.locator('.account .btn').last().click(); await check(page, `${id}-22-account`);
-  await page.goto(`/${lang}/privacy`); await check(page, `${id}-10-privacy`);
+  for (const x of ['privacy', 'guide/fair-draw', 'guide/social-comments', 'guide/giveaway-rules', 'guide/live-draw', 'kit', 'nope']) { await page.goto(`/${lang}/${x}`); await check(page, `${id}-10-${x.replace('/', '-')}`); }
 });

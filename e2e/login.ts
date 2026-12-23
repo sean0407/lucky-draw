@@ -21,3 +21,13 @@ export async function finishLogin(page: Page, email = newEmail()) {
   await page.locator('.login .go').click(); await page.waitForURL(u => !u.pathname.includes('login'));
   return email;
 }
+
+// 已自動儲存。通知也會出現同樣的字，所以只看畫面上方的狀態
+export const saved = (page: Page) => expect(page.locator('.hero .status')).toHaveText(page.url().includes('/en/') ? 'Saved' : '已儲存');
+// 活動設定的兩種名單來源：0 開放報名、1 自己貼名單
+export const source = (page: Page, i: 0 | 1) => page.locator('.hero .seg button').nth(i).click();
+// 開放報名前必填的項目
+export async function fillPage(page: Page, days = 5) {
+  await page.locator('#pc').fill(new Date(Date.now() + days * 86400000).toISOString().slice(0, 16)); await page.locator('#pm').fill('help@brand.test');
+  for (const x of ['#ta', '#tr', '#tx']) await page.locator(x).selectOption({ index: 1 });
+}

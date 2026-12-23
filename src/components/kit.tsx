@@ -55,8 +55,8 @@ export function Bar({ children, label, go, disabled, tear, name }: { children: R
 }
 
 // 直接在畫面上改的一行文字，太長會自己換行，不會被截掉
-export const Line = ({ id, value, set, label, ph = label, big }: { id: string; value: string; set: (v: string) => void; label: string; ph?: string; big?: boolean }) =>
-  <textarea id={id} className={'ed line' + (big ? ' big' : '')} rows={1} maxLength={80} value={value} placeholder={ph} aria-label={label} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => set(e.target.value.replace(/\s*\n\s*/g, ' '))} />;
+export const Line = ({ id, value, set, label, ph = label, big, max = 80 }: { max?: number; id: string; value: string; set: (v: string) => void; label: string; ph?: string; big?: boolean }) =>
+  <textarea id={id} className={'ed line' + (big ? ' big' : '')} rows={1} maxLength={max} value={value} placeholder={ph} aria-label={label} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => set(e.target.value.replace(/\s*\n\s*/g, ' '))} />;
 
 // 換頁還沒完成時，在連結旁邊轉圈
 export const Busy = () => { const { pending } = useLinkStatus(); return <i className={'busy' + (pending ? ' on' : '')} aria-hidden="true" />; };

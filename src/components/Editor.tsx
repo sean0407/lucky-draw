@@ -6,7 +6,7 @@ import { withBatch, entriesOf, rulesOf, type Batch, type Draft } from '@/lib/dra
 import { norm, parseEntries, splitList, tagsIn } from '@/lib/parse';
 import type { YtComment } from '@/lib/youtube';
 import { DiscordImport } from './Discord';
-import { goTo, Step, Sw, useNarrow } from './kit';
+import { Line, goTo, Step, Sw, useNarrow } from './kit';
 import { call, errText, useApp } from './ui';
 
 export function useDraftStats(d: Draft, extra?: Entry[]) {
@@ -32,7 +32,7 @@ export function Prizes({ d, set, people }: { d: Draft; set: SetDraft; people: nu
   const { t } = useApp(), sum = d.prizes.reduce((a, p) => a + (/^\d+$/.test(p.qty) ? +p.qty : 0), 0);
   const prize = (i: number, p: Partial<Draft['prizes'][0]>) => set(x => ({ ...x, prizes: x.prizes.map((y, j) => (j === i ? { ...y, ...p } : y)) }));
   return <><div className="prizes" role="group" aria-label={t.prizes}>{d.prizes.map((p, i) => <div className="prize" key={i}>
-    <input id={`p${i}`} className="ed big" type="text" maxLength={100} value={p.name} placeholder={i ? t.prizeFallback(i + 1) : t.prizePh} aria-label={t.prizeName(i + 1)} onChange={e => prize(i, { name: e.target.value })} />
+    <Line big id={`p${i}`} max={100} value={p.name} ph={i ? t.prizeFallback(i + 1) : t.prizePh} label={t.prizeName(i + 1)} set={name => prize(i, { name })} />
     <Step id={`q${i}`} value={p.qty} set={qty => prize(i, { qty })} label={`${t.prizeName(i + 1)}, ${t.qty}`} max={people ? Math.max(1, d.uniqueWinners ? people - sum + (+p.qty || 0) : people) : 500} />
     {d.prizes.length > 1 && <button type="button" className="x" aria-label={`${t.remove} ${p.name || t.prizeFallback(i + 1)}`} onClick={() => set(x => ({ ...x, prizes: x.prizes.filter((_, j) => j !== i) }))}>×</button>}
   </div>)}</div>

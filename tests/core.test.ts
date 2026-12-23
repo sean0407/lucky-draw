@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ListPanel } from '@/components/Editor';
+import { hasBlank, NO_PICK, readTerms, termsText } from '@/lib/terms';
 import { Providers } from '@/components/ui';
-import { dict } from '@/lib/i18n';
+import { dict, LOCALES } from '@/lib/i18n';
 import { parseEntries, parseTime } from '@/lib/parse';
 import { applyRules, maskName } from '@/lib/filter';
 import { canonical, commitment, listHash, pick, runDraw, stream, type DrawSpec } from '@/lib/draw';
@@ -263,4 +264,14 @@ describe('語言與平台', () => {
 it('沒有設定 YouTube 金鑰時，不顯示不能用的匯入欄位', () => {
   const html = (youtube: boolean) => renderToStaticMarkup(h(Providers, { locale: 'zh-TW', user: '', accounts: true, youtube, children: h(ListPanel, { d: EMPTY, set: () => {}, stats: { entries: [], filtered: { people: [], out: [], counts: {} }, slots: 1 } as any }) }));
   expect(html(true)).toContain('YouTube 影片網址'); expect(html(false)).not.toContain('YouTube 影片網址'); expect(html(false)).toContain('匯入 CSV');
+});
+
+describe('活動辦法用選的', () => {
+  it('選項和文字可以互相還原，沒選完看得出有空白', () => {
+    for (const l of LOCALES) {
+      const o = dict(l).termsPick, pick = { age: o.age[1], region: o.region[0], tax: o.tax[1], days: '14' }, s = termsText(pick, 3, l);
+      expect(readTerms(s, 3)).toEqual({ pick, locale: l }); expect(hasBlank(s)).toBe(false); expect(hasBlank(termsText(NO_PICK, 0, l))).toBe(true); expect(readTerms(s + ' 自己加的', 3)).toBeNull();
+    }
+    expect(hasBlank('參加資格：（請填寫，例如年齡）')).toBe(true); // 以前的範本留下的空白也擋得到
+  });
 });

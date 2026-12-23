@@ -133,7 +133,7 @@ export function Signups({ id, list, fields, reload, locked }: { id: string; list
   useEffect(() => { if (ask) dlg.current!.showModal(); }, [ask]);
   const close = () => { dlg.current?.close(); setAsk(null); };
   async function remove() { setBusy(true); try { await call(`/api/campaigns/${id}/signups`, 'DELETE', { ids: ask!.map(x => x.id) }); await reload(); } catch (e) { toast(errText(t, e)); } finally { setBusy(false); close(); } }
-  return <details className="fold"><summary>{t.signupCount(list.length)}</summary>
+  return <details className="fold signups"><summary>{t.signupCount(list.length)}</summary>
     <div className="row"><button type="button" className="btn" onClick={() => reload()}>{t.refresh}</button><button type="button" className="btn" disabled={!list.length} onClick={() => download('signups.csv', toCsv([[t.code, t.yourName, t.email, t.invitedCol, ...fields, t.time], ...list.map(x => [showCode(x.code), x.name, x.email, String(x.invited), ...fields.map((_, i) => x.answers[i] ?? ''), new Date(x.at).toLocaleString(locale)])]), 'text/csv')}>{t.csv}</button></div>
     <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t.signupSearch} aria-label={t.signupSearch} />
     {s && hit.length > 1 && <button type="button" className="btn quiet" onClick={() => setAsk(hit.slice(0, 1000))}>{t.removeHits(Math.min(1000, hit.length))}</button>}
