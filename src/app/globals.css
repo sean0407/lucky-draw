@@ -72,6 +72,7 @@ input.ed:not([type=checkbox]),textarea.ed{border:0;border-bottom:2px dashed curr
 /* 開關、分段、標籤、加減 */
 .sw{display:inline-flex;align-items:center;gap:var(--s3);min-height:48px;border:1px solid var(--line);border-radius:var(--r4);background:var(--paper);padding:var(--s1) var(--s4) var(--s1) var(--s2);font-weight:700;text-align:left}
 .sw i{flex:none;width:44px;height:26px;border-radius:var(--r4);background:var(--field);position:relative;transition:background-color var(--fast) ease}.sw i:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform var(--fast) var(--out)}.sw[aria-pressed=true] i{background:var(--red)}.sw[aria-pressed=true] i:after{transform:translateX(18px)}
+.tix .sw{color:var(--ink);min-height:44px}
 .sw em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums}
 .seg{display:flex;border:1px solid currentColor;border-radius:var(--r4);padding:3px;gap:3px}.seg button{flex:1 1 auto;border:0;border-radius:var(--r4);min-height:44px;padding:var(--s1) var(--s3);background:none;font-weight:700;white-space:nowrap}.seg [aria-pressed=true]{background:var(--ink);color:var(--ground)}
 .tix .seg [aria-pressed=true]{background:#fff;color:var(--deep)}

@@ -13,6 +13,11 @@ export const rulesOf = (d: Draft): Rules => ({
   deadline: d.deadline && !isNaN(Date.parse(d.deadline)) ? new Date(d.deadline).toISOString() : null, minTags: Math.max(0, Math.min(20, Math.floor(+d.minTags || 0))),
 });
 export const prizesOf = (d: Draft, fallback: (i: number) => string): Prize[] => d.prizes.map((p, i) => ({ name: p.name.trim() || fallback(i + 1), qty: /^\d+$/.test(p.qty) ? +p.qty : 0 }));
+// 這個獎項的名額最多能加到多少：不超過系統上限，也不超過可以抽的人數（0 表示還不知道人數）
+export function maxQty(d: Pick<Draft, 'prizes' | 'uniqueWinners'>, i: number, people: number): number {
+  const others = d.prizes.reduce((a, p, j) => a + (j !== i && /^\d+$/.test(p.qty) ? +p.qty : 0), 0), room = LIMITS.winners - others;
+  return Math.max(1, people ? Math.min(room, d.uniqueWinners ? people - others : people) : room);
+}
 export const entriesOf = (d: Pick<Draft, 'raw' | 'batches'>): Entry[] => [...d.batches.flatMap(b => b.entries.map(e => ({ ...e, batch: b.label }))), ...parseEntries(d.raw)];
 
 // 存檔時一起送出：哪些來源不完整、最早的社群匯入時間

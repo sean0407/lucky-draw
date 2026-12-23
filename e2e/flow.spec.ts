@@ -338,6 +338,8 @@ test('報名頁開放後：改了要按更新才上線，沒填完不能更新�
   await page.getByLabel('連結 1 網址', { exact: true }).fill('http'); await page.getByRole('link', { name: '我的抽獎' }).click(); await expect(page.getByText('報名頁的修改沒有存到')).toBeVisible(); expect(await live()).toContain('example.com/shop');
   await page.getByRole('link', { name: /夏日抽獎/ }).click(); await page.locator('#pi').fill('改過的介紹'); await expect(page.getByRole('button', { name: '更新報名頁' })).toBeVisible(); await expect(page.locator('.tix').getByRole('button', { name: '鎖定名單並開獎' })).toBeDisabled();
   await page.getByRole('link', { name: '我的抽獎' }).click(); await expect(page.getByText('還沒更新，參加者看不到')).toBeVisible(); expect(await live()).not.toContain('改過的介紹'); await page.getByRole('button', { name: '更新報名頁' }).click(); await expect.poll(live).toContain('改過的介紹');
+  // 只靠報名收名單，也能決定一個人能不能中好幾個獎
+  await page.goto(`/zh-TW/campaigns/${id}`); await page.locator('.tix').getByRole('button', { name: '增加獎項' }).click(); await page.locator('#p1').fill('貼紙'); await page.locator('.tix').getByRole('button', { name: '每人最多一個獎' }).click(); await saved(page); await page.reload(); await expect(page.locator('.tix').getByRole('button', { name: '每人最多一個獎' })).toHaveAttribute('aria-pressed', 'false');
   // 有人報名後關閉報名：下一步就是開獎
   await page.goto(link); await page.getByLabel('姓名').fill('王小明'); await page.getByLabel('Email').fill('ming@mail.test'); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: '送出報名' }).click(); await page.locator('.ticket').waitFor();
   await page.goto(`/zh-TW/campaigns/${id}`); await page.getByRole('button', { name: '關閉報名' }).click(); await expect(page.locator('.bar .go')).toHaveText('鎖定名單並開獎'); await expect(page.locator('.bar .go')).toBeEnabled();

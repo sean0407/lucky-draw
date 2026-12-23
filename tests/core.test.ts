@@ -10,7 +10,7 @@ import { parseEntries, parseTime } from '@/lib/parse';
 import { applyRules, maskName } from '@/lib/filter';
 import { canonical, commitment, listHash, pick, runDraw, stream, type DrawSpec } from '@/lib/draw';
 import { futureRound, randomnessOf, roundAt, roundTime, verifyBeacon } from '@/lib/drand';
-import { dropOld, EMPTY, withBatch } from '@/lib/draft';
+import { dropOld, EMPTY, maxQty, withBatch } from '@/lib/draft';
 import { CARD, layout, wrap } from '@/lib/card';
 import { activeWinners, replacedIn, validReplace, waitingIn, wonKey } from '@/lib/draw';
 import { tidy, wipe } from '@/lib/localdata';
@@ -274,4 +274,10 @@ describe('活動辦法用選的', () => {
     }
     expect(hasBlank('參加資格：（請填寫，例如年齡）')).toBe(true); // 以前的範本留下的空白也擋得到
   });
+});
+
+it('名額按鈕不會加到存不進去的數字：全部獎項合計最多 500，也不超過人數', () => {
+  const d = (...q: string[]) => ({ prizes: q.map(qty => ({ name: '', qty })), uniqueWinners: true });
+  expect(maxQty(d('500'), 0, 2000)).toBe(500); expect(maxQty(d('300', '1'), 1, 2000)).toBe(200); expect(maxQty(d('300', '1'), 1, 0)).toBe(200);
+  expect(maxQty(d('2', '1'), 1, 5)).toBe(3); expect(maxQty({ ...d('2', '1'), uniqueWinners: false }, 1, 5)).toBe(5); expect(maxQty(d('9', '1'), 1, 5)).toBe(1);
 });

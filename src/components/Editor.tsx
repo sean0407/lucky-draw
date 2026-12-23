@@ -2,7 +2,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { Entry, Reason } from '@/lib/types';
 import { applyRules } from '@/lib/filter';
-import { withBatch, entriesOf, rulesOf, type Batch, type Draft } from '@/lib/draft';
+import { withBatch, entriesOf, maxQty, rulesOf, type Batch, type Draft } from '@/lib/draft';
 import { norm, parseEntries, splitList, tagsIn } from '@/lib/parse';
 import type { YtComment } from '@/lib/youtube';
 import { DiscordImport } from './Discord';
@@ -29,14 +29,14 @@ type Stats = ReturnType<typeof useDraftStats>;
 export function SlotsNote({ slots, people }: { slots: number; people: number }) { const { t } = useApp(); return <span>{slots > people ? t.slotsOver(slots) : t.slots(slots)}</span>; }
 // 獎項與名額。最多加到可以抽的人數
 export function Prizes({ d, set, people }: { d: Draft; set: SetDraft; people: number }) {
-  const { t } = useApp(), sum = d.prizes.reduce((a, p) => a + (/^\d+$/.test(p.qty) ? +p.qty : 0), 0);
+  const { t } = useApp();
   const prize = (i: number, p: Partial<Draft['prizes'][0]>) => set(x => ({ ...x, prizes: x.prizes.map((y, j) => (j === i ? { ...y, ...p } : y)) }));
   return <><div className="prizes" role="group" aria-label={t.prizes}>{d.prizes.map((p, i) => <div className="prize" key={i}>
     <Line big id={`p${i}`} max={100} value={p.name} ph={i ? t.prizeFallback(i + 1) : t.prizePh} label={t.prizeName(i + 1)} set={name => prize(i, { name })} />
-    <Step id={`q${i}`} value={p.qty} set={qty => prize(i, { qty })} label={`${t.prizeName(i + 1)}, ${t.qty}`} max={people ? Math.max(1, d.uniqueWinners ? people - sum + (+p.qty || 0) : people) : 500} />
+    <Step id={`q${i}`} value={p.qty} set={qty => prize(i, { qty })} label={`${t.prizeName(i + 1)}, ${t.qty}`} max={maxQty(d, i, people)} />
     {d.prizes.length > 1 && <button type="button" className="x" aria-label={`${t.remove} ${p.name || t.prizeFallback(i + 1)}`} onClick={() => set(x => ({ ...x, prizes: x.prizes.filter((_, j) => j !== i) }))}>×</button>}
   </div>)}</div>
-  <div className="row">{d.prizes.length < 30 && <button type="button" className="ghost" onClick={() => set(x => ({ ...x, prizes: [...x.prizes, { name: '', qty: '1' }] }))}>{t.addPrize}</button>}</div></>;
+  <div className="row">{d.prizes.length < 30 && <button type="button" className="ghost" onClick={() => set(x => ({ ...x, prizes: [...x.prizes, { name: '', qty: '1' }] }))}>{t.addPrize}</button>}{(d.prizes.length > 1 || !d.uniqueWinners) && <Sw on={d.uniqueWinners} set={uniqueWinners => set(x => ({ ...x, uniqueWinners }))}>{t.unique}</Sw>}</div></>;
 }
 
 // 名單：貼上後變成一張張票。按票可以排除或放回，被排除的當場變灰並標原因
@@ -92,7 +92,7 @@ export function ListPanel({ d, set, stats, before, taken = 0 }: { d: Draft; set:
       {has && <button className="btn quiet" type="button" onClick={clear}>{t.clear}</button>}
     </div>
     {has && <>
-      <div className="row"><Sw on={d.dedupe} set={dedupe => patch({ dedupe })} n={n.dup}>{t.dedupe}</Sw>{(d.prizes.length > 1 || !d.uniqueWinners) && <Sw on={d.uniqueWinners} set={uniqueWinners => patch({ uniqueWinners })}>{t.unique}</Sw>}</div>
+      <div className="row"><Sw on={d.dedupe} set={dedupe => patch({ dedupe })} n={n.dup}>{t.dedupe}</Sw></div>
       {!open && <Pile stats={stats} d={d} set={set} more={() => { all.current!.open = true; goTo('all-q'); }} />}
       {!open && <form className="join" onSubmit={addOne}><input type="text" maxLength={100} value={one} onChange={e => setOne(e.target.value)} placeholder={t.addOnePh} aria-label={t.addOne} autoComplete="off" enterKeyHint="done" /><button className="btn" disabled={!one.trim()}>{t.addOneGo}</button></form>}
     </>}
