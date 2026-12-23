@@ -42,7 +42,7 @@ export function Prizes({ d, set, people }: { d: Draft; set: SetDraft; people: nu
 // 名單：貼上後變成一張張票。按票可以排除或放回，被排除的當場變灰並標原因
 export function ListPanel({ d, set, stats, before, taken = 0 }: { d: Draft; set: SetDraft; stats: Stats; before?: () => Promise<unknown>; taken?: number }) {
   const { t, locale, toast, youtube, accounts } = useApp();
-  const file = useRef<HTMLInputElement>(null), raw = useRef<HTMLTextAreaElement>(null), [yt, setYt] = useState(''), [busy, setBusy] = useState(false), [ytErr, setYtErr] = useState(''), [one, setOne] = useState('');
+  const panel = useRef<HTMLElement>(null), file = useRef<HTMLInputElement>(null), raw = useRef<HTMLTextAreaElement>(null), [yt, setYt] = useState(''), [busy, setBusy] = useState(false), [ytErr, setYtErr] = useState(''), [one, setOne] = useState('');
   // 一開始就有名單時直接顯示票；正在打字時不會突然換掉輸入框
   const [typing, setTyping] = useState(false), pasted = useRef(false), all = useRef<HTMLDetailsElement>(null);
   const patch = (p: Partial<Draft>) => set(x => ({ ...x, ...p }));
@@ -79,10 +79,10 @@ export function ListPanel({ d, set, stats, before, taken = 0 }: { d: Draft; set:
   const text = (k: 'hosts' | 'block' | 'keywords', label: string, ph: string, hint?: string) => <div className="field"><label htmlFor={k}>{label}</label><input id={k} type="text" value={d[k]} placeholder={ph} onChange={e => patch({ [k]: e.target.value })} />{hint && <small>{hint}</small>}</div>;
   const clear = () => { const old = { raw: d.raw, batches: d.batches }; patch({ raw: '', batches: [] }); setTyping(false); toast(t.cleared, { label: t.undo, run: () => patch(old) }); };
 
-  return <section className="stack" aria-label={t.list}>
+  return <section className="stack" aria-label={t.list} ref={panel}>
     {open && <><textarea id="raw" ref={raw} value={d.raw} placeholder={t.listPh} aria-label={t.listLabel} spellCheck={false}
       onPaste={() => { pasted.current = !d.raw.trim(); }}
-      onChange={e => { const v = e.target.value, cut = pasted.current && parseEntries(v).length > 1; pasted.current = false; setTyping(!cut); patch({ raw: v }); }} /></>}
+      onChange={e => { const v = e.target.value, cut = pasted.current && parseEntries(v).length > 1; pasted.current = false; setTyping(!cut); patch({ raw: v }); if (cut) setTimeout(() => panel.current?.querySelector<HTMLElement>('[data-tk]')?.focus({ preventScroll: true })); }} /></>}
     <div className="row">
       {open && has && <button className="btn main" type="button" onClick={() => setTyping(false)}>{t.cut}</button>}
       {!open && <button className="btn" type="button" onClick={() => { setTyping(true); setTimeout(() => raw.current?.focus()); }}>{d.raw.trim() ? t.editList : t.pasteMore}</button>}

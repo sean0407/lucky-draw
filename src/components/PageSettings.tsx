@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dates, OwnerCampaign } from '@/lib/campaigns';
 import type { Signup } from '@/lib/signups';
+import { dict } from '@/lib/i18n';
 import { DAYS, hasBlank, NO_PICK, readTerms, termsText, type Pick } from '@/lib/terms';
 import type { Page } from '@/lib/types';
 import { isEmail } from '@/lib/validate';
@@ -16,20 +17,23 @@ const local = (d: Date) => new Date(+d - d.getTimezoneOffset() * 60000).toISOStr
 const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(23, 59, 0, 0); return local(d); };
 const goodLink = (l: Page['links'][0]) => { try { return Boolean(l.label.trim()) && new URL(l.url).protocol === 'https:'; } catch { return false; } };
 
+const typed = (l: Page['links'][0]) => Boolean(l.label.trim() || l.url.trim());
+const halfMail = (p: Page) => p.contact.trim() !== '' && !isEmail(p.contact.trim());
 type Form = { p: Page; closes: string; days: string; pick: Pick | null };
 // 報名頁的設定。還沒開放時自動儲存；開放後參加者正在看，所以改完要按「更新報名頁」才生效
 export function usePage(c: OwnerCampaign, before: () => Promise<unknown>, onDates: (d: Dates) => void) {
   const { t, locale, toast } = useApp();
   const [f, setF] = useState<Form>(() => ({ p: c.page, closes: c.closesAt ? local(new Date(c.closesAt)) : '', days: String(c.retentionDays), pick: c.page.terms ? readTerms(c.page.terms, c.page.invite)?.pick ?? null : NO_PICK }));
   const [open, setOpen] = useState(c.open), [live, setLive] = useState({ fields: c.page.fields, links: c.page.links }), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [err, setErr] = useState<{ code: string; text: string } | null>(null);
-  const [s] = useState(() => ({ f, open: c.open, seen: c.pageVer, tried: [] as object[], rev: 0, stale: false, dirty: false, run: Promise.resolve() as Promise<unknown>, timer: undefined as ReturnType<typeof setTimeout> | undefined, lang: readTerms(c.page.terms, c.page.invite)?.locale ?? locale }));
-  // quiet 是自動儲存：打到一半的信箱和連結先不送，其他內容照存
-  const payload = (want: boolean, quiet: boolean) => { const { p, closes, days } = s.f; return { ...p, contact: quiet && !isEmail(p.contact.trim()) ? '' : p.contact, links: p.links.filter(l => (quiet ? goodLink(l) : l.label.trim() || l.url.trim())), open: want, closesAt: closes ? new Date(closes).toISOString() : null, retentionDays: +days }; };
+  const [img, setImg] = useState({ has: c.image, ver: c.pageRev }); // 換分頁預覽再回來，仍要是最新的圖
+  const [s] = useState(() => ({ f, kept: c.page, open: c.open, seen: c.pageVer, tried: [] as object[], rev: 0, stale: false, dirty: false, run: Promise.resolve() as Promise<unknown>, timer: undefined as ReturnType<typeof setTimeout> | undefined, lang: readTerms(c.page.terms, c.page.invite)?.locale ?? locale }));
+  // quiet 是自動儲存：打到一半的信箱和連結先不送，伺服器上保留原本存好的，其他內容照存
+  const payload = (want: boolean, quiet: boolean) => { const { p, closes, days } = s.f; return { ...p, contact: quiet && halfMail(p) ? s.kept.contact : p.contact, links: p.links.filter(typed).flatMap(l => (!quiet || goodLink(l) ? [l] : s.kept.links.filter(k => k.id === l.id))), open: want, closesAt: closes ? new Date(closes).toISOString() : null, retentionDays: +days }; };
   // 帶著上次看到的設定指紋存檔；沒收到回應的內容留著，下次一起送，自己存過的才不會被當成別的分頁改的
   async function send(want: boolean, quiet: boolean) {
     const x = payload(want, quiet), old = s.tried; s.tried = [...old, x].slice(-4);
     const r = await call<{ rev: number; ver: string; dates: Dates }>(`/api/campaigns/${c.id}/page`, 'PUT', { ...x, seen: s.seen, tried: old }).catch(e => { if (!['network', 'server'].includes(e?.code)) s.tried = old; throw e; }); // 伺服器明確拒絕的一定沒存，不用留
-    s.seen = r.ver; s.tried = []; return { ...r, x };
+    s.seen = r.ver; s.tried = []; s.kept = x; return { ...r, x };
   }
   const mark = (v: boolean) => { s.dirty = v; setDirty(v); };
   // 一次只送一個請求，後面的排隊
@@ -55,32 +59,35 @@ export function usePage(c: OwnerCampaign, before: () => Promise<unknown>, onDate
     s.f = y; s.rev++; setF(y); mark(true); if (!s.open) later();
   };
   const page = (x: Partial<Page>) => edit({ p: { ...s.f.p, ...x } });
-  useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h); }, [dirty]);
-  // 站內換頁時還沒存的設定直接送出；送不出去就提醒
+  // 自己寫辦法：文字留著，不再跟著選項變
+  const own = (terms: string) => edit({ pick: null, p: { ...s.f.p, terms } });
+  const held = !open && (halfMail(f.p) || f.p.links.some(l => typed(l) && !goodLink(l)));
+  useEffect(() => { if (!dirty && !held) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h); }, [dirty, held]);
+  // 站內換頁時，還沒開放的直接存；已開放的不能自己上線，提醒並讓人當場更新
   const leave = useRef(() => {});
-  leave.current = () => { clearTimeout(s.timer); s.run.then(() => { if (s.dirty) return s.stale ? toast(t.pageLost) : send(s.open, true).catch(e => { if (!['notFound', 'login'].includes(e?.code)) toast(t.pageLost); }); }); };
+  leave.current = () => { clearTimeout(s.timer); s.run.then(() => { if (!s.dirty) return held && !s.stale ? toast(t.heldBack) : undefined; const fail = (e: any) => { if (!['notFound', 'login'].includes(e?.code)) toast(t.pageLost); }; if (s.stale) return toast(t.pageLost); if (s.open) return todo.some(x => x[1] !== 'pc') ? toast(t.pageLost) : toast(t.pageUnsent, { label: t.savePage, run: () => { send(true, false).then(() => toast(t.savedState), fail); } }); return send(false, true).catch(fail); }); };
   const stop = useCallback(() => { clearTimeout(s.timer); s.stale = true; s.dirty = false; }, [s]);
   useEffect(() => () => leave.current(), []);
   // 開放前還缺什麼，依畫面由上到下
   const todo: [string, string][] = [];
   if (!f.closes || Date.parse(f.closes) <= Date.now()) todo.push([t.closesAt, 'pc']);
-  const link = f.p.links.findIndex(l => (l.label.trim() || l.url.trim()) && !goodLink(l)); if (link >= 0) todo.push([t.linkUrl(link + 1), `lu${link}`]);
+  const link = f.p.links.findIndex(l => typed(l) && !goodLink(l)); if (link >= 0) todo.push([t.linkUrl(link + 1), `lu${link}`]);
   if (f.pick) for (const [k, id] of [['age', 'ta'], ['region', 'tr'], ['tax', 'tx']] as const) { if (!f.pick[k]) todo.push([t.termsLabel[k], id]); }
   else if (!f.p.terms.trim() || hasBlank(f.p.terms)) todo.push([t.termsTitle, 'pt']);
   if (!isEmail(f.p.contact.trim())) todo.push([t.contact, 'pm']);
-  return { f, edit, page, open, live, busy, dirty, err, save, todo, stop, lang: s.lang };
+  return { f, edit, page, open, live, busy, dirty, err, save, todo, stop, own, held, img, setImg, lang: s.lang };
 }
 export type PageState = ReturnType<typeof usePage>;
 
 // 直接在參加者會看到的樣子上改
 export function PageEditor({ c, g, prizes }: { c: OwnerCampaign; g: PageState; prizes: string[] }) {
-  const { t, locale } = useApp(), { f, page, edit } = g, p = f.p;
+  const { t, toast } = useApp(), { f, page, edit } = g, p = f.p;
   const field = (i: number, x: Partial<Page['fields'][0]>) => page({ fields: p.fields.map((y, j) => (j === i ? { ...y, ...x } : y)) });
   const linkAt = (i: number, x: Partial<Page['links'][0]>) => page({ links: p.links.map((y, j) => (j === i ? { ...y, ...x } : y)) });
   const pick = (k: keyof Pick, id: string, items: string[]) => <select id={id} className={f.pick![k] ? '' : 'need'} aria-label={t.termsLabel[k]} value={f.pick![k]} onChange={e => edit({ pick: { ...f.pick!, [k]: e.target.value } })}>{k !== 'days' && <option value="">{t.choose}</option>}{items.map(x => <option key={x}>{x}</option>)}</select>;
-  const o = t.termsPick, [a, b, d, e] = t.termsSay;
+  const o = dict(g.lang).termsPick, [a, b, d, e] = t.termsSay;
   return <>
-    <CoverImage c={c} />
+    <CoverImage id={c.id} g={g} />
     <div className="pg-in" id="entry-page">
       <textarea id="pi" className="ed short" maxLength={1000} value={p.intro} placeholder={t.introPh} aria-label={t.intro} onChange={x => page({ intro: x.target.value })} />
       <dl className="facts"><div><dt>{t.prizes}</dt><dd>{prizes.map((x, i) => <span key={i}>{x}</span>)}</dd></div></dl>
@@ -93,29 +100,29 @@ export function PageEditor({ c, g, prizes }: { c: OwnerCampaign; g: PageState; p
         {p.links.map((l, i) => <div className="linkrow" key={l.id}><input type="text" maxLength={30} value={l.label} placeholder={t.linkLabelPh} aria-label={t.linkName(i + 1)} onChange={x => linkAt(i, { label: x.target.value })} /><input id={`lu${i}`} type="url" maxLength={500} value={l.url} placeholder="https://" aria-label={t.linkUrl(i + 1)} onChange={x => linkAt(i, { url: x.target.value })} /><button type="button" className="x" aria-label={`${t.remove} ${t.linkName(i + 1)}`} onClick={() => page({ links: p.links.filter((_, j) => j !== i) })}>×</button></div>)}
         {p.links.length < 4 && <div className="row"><button type="button" className="btn" onClick={() => page({ links: [...p.links, { id: linkId(), label: '', url: '' }] })}>{t.addLink}</button></div>}</div>
       <div><span className="lab">{t.termsTitle}</span>
-        {f.pick ? <><p className="fill">{a}{pick('age', 'ta', g.lang === locale ? o.age : [f.pick.age, ...o.age].filter(Boolean))}{b}{pick('region', 'tr', g.lang === locale ? o.region : [f.pick.region, ...o.region].filter(Boolean))}{d}{pick('tax', 'tx', g.lang === locale ? o.tax : [f.pick.tax, ...o.tax].filter(Boolean))}{e}{pick('days', 'td', DAYS)}{t.termsSay[4]}</p>
-          <details className="fold"><summary>{t.termsAll}</summary><p className="pre">{termsText(f.pick, p.invite, g.lang)}</p><div className="row"><button type="button" className="btn" onClick={() => edit({ pick: null, p: { ...p, terms: termsText(f.pick!, p.invite, g.lang) } })}>{t.termsOwn}</button></div></details></>
-          : <><textarea id="pt" maxLength={5000} value={p.terms} aria-label={t.termsTitle} onChange={x => page({ terms: x.target.value })} /><div className="row"><button type="button" className="btn quiet" onClick={() => edit({ pick: { ...NO_PICK } })}>{t.termsBack}</button></div></>}
+        {f.pick ? <><p className="fill">{a}{pick('age', 'ta', o.age)}{b}{pick('region', 'tr', o.region)}{d}{pick('tax', 'tx', o.tax)}{e}{pick('days', 'td', DAYS)}{t.termsSay[4]}</p>
+          <details className="fold"><summary>{t.termsAll}</summary><p className="pre">{termsText(f.pick, p.invite, g.lang)}</p><div className="row"><button type="button" className="btn" onClick={() => g.own(termsText(f.pick!, p.invite, g.lang))}>{t.termsOwn}</button></div></details></>
+          : <><textarea id="pt" maxLength={5000} value={p.terms} aria-label={t.termsTitle} onChange={x => page({ terms: x.target.value })} /><div className="row"><button type="button" className="btn quiet" onClick={() => { const old = p.terms; edit({ pick: { ...NO_PICK } }); toast(t.termsSwapped, { label: t.undo, run: () => g.own(old) }); }}>{t.termsBack}</button></div></>}
         <small>{t.termsHint}</small></div>
       <p className="fill"><span className="lab">{t.dataTitle}</span>{t.dataSay[0]}<select id="pr" aria-label={t.retention} value={f.days} onChange={x => edit({ days: x.target.value })}>{[...new Set([7, 14, 30, 60, 90, +f.days])].sort((x, y) => x - y).map(n => <option key={n} value={n}>{t.days(n)}</option>)}</select>{t.dataSay[1]}<input id="pm" type="email" maxLength={254} value={p.contact} placeholder={t.contact} aria-label={t.contact} onChange={x => page({ contact: x.target.value })} /></p>
     </div></>;
 }
 
-function CoverImage({ c }: { c: OwnerCampaign }) {
-  const { t } = useApp(), [image, setImage] = useState(c.image), [ver, setVer] = useState(c.pageRev), [busy, setBusy] = useState(false), [err, setErr] = useState(''), file = useRef<HTMLInputElement>(null);
+function CoverImage({ id, g }: { id: string; g: PageState }) {
+  const { t } = useApp(), { has: image, ver } = g.img, [busy, setBusy] = useState(false), [err, setErr] = useState(''), file = useRef<HTMLInputElement>(null);
   async function pick(f: File | undefined) {
     if (!f) return;
     setBusy(true); setErr('');
     try {
       const b = await photo(f).catch(() => null);
       if (!b) return setErr(t.errors.image);
-      const r = await fetch(`/api/campaigns/${c.id}/image`, { method: 'PUT', body: b });
+      const r = await fetch(`/api/campaigns/${id}/image`, { method: 'PUT', body: b });
       if (!r.ok) return setErr(t.errors[(await r.json().catch(() => ({}))).error] ?? t.errors.server);
-      setImage(true); setVer(v => v + 1);
+      g.setImg(v => ({ has: true, ver: v.ver + 1 }));
     } catch { setErr(t.errors.network); } finally { setBusy(false); }
   }
-  async function drop() { setBusy(true); setErr(''); try { await call(`/api/campaigns/${c.id}/image`, 'DELETE'); setImage(false); } catch (e) { setErr(errText(t, e)); } finally { setBusy(false); } }
-  return <div><button type="button" className="pic" disabled={busy} aria-label={image ? t.imageChange : undefined} onClick={() => file.current!.click()}>{image ? <img src={`/api/campaigns/${c.id}/image?r=${ver}`} alt={t.imageAlt} /> : `+ ${t.imageAdd}`}</button>
+  async function drop() { setBusy(true); setErr(''); try { await call(`/api/campaigns/${id}/image`, 'DELETE'); g.setImg(v => ({ has: false, ver: v.ver + 1 })); } catch (e) { setErr(errText(t, e)); } finally { setBusy(false); } }
+  return <div><button type="button" className="pic" disabled={busy} aria-label={image ? t.imageChange : undefined} onClick={() => file.current!.click()}>{image ? <img src={`/api/campaigns/${id}/image?r=${ver}`} alt={t.imageAlt} /> : `+ ${t.imageAdd}`}</button>
     <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} />{image && <div className="row"><button type="button" className="btn quiet" disabled={busy} onClick={() => file.current!.click()}>{t.imageChange}</button><button type="button" className="btn quiet" disabled={busy} onClick={drop}>{t.remove}</button></div>}{err && <p className="warn" role="alert">{err}</p>}</div>;
 }
 

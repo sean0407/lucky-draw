@@ -61,7 +61,7 @@ function Tamper({ c }: { c: PublicCampaign }) {
   const { t } = useApp(), first = c.draws[0], h = first?.result?.flatMap(p => p.winners).find(x => first.labels?.[x]), label = h ? first.labels![h] : null;
   const [name, setName] = useState(label?.label ?? ''), late = useDeferredValue(name), was = first?.spec.list ?? '';
   useEffect(() => setName(label?.label ?? ''), [label?.label]);
-  const now = useMemo(() => (h && label ? listHash(c.tickets.map(x => (x.h === h ? { ...x, m: labelHash(h, { ...label, label: late }) } : x))) : ''), [c.tickets, h, label, late]);
+  const now = useMemo(() => (h && label ? listHash(late === label.label ? c.tickets : c.tickets.map(x => (x.h === h ? { ...x, m: labelHash(h, { ...label, label: late }) } : x))) : ''), [c.tickets, h, label, late]);
   if (!h || !label || !was) return null;
   const same = now === was;
   return <section className="card tamper"><h2>{t.tryTamper}</h2><div className="field"><label htmlFor="tp">{t.tamperLabel}</label><input id="tp" type="text" maxLength={40} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></div><Print label={t.fList} now={now.slice(0, 24)} was={was.slice(0, 24)} /><p className={'answer' + (same ? '' : ' warn')} role="status">{same ? t.tamperSame : t.tamperDiff}</p></section>;

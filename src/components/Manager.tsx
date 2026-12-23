@@ -115,6 +115,7 @@ function DraftView({ c, onLocked }: { c: OwnerCampaign; onLocked: (c: OwnerCampa
   async function lock() {
     setBusy(true);
     try {
+      if (!g.open && g.dirty) await g.save(false, true);
       const { d: savedDraft, ...saved } = await settleAll();
       // 確認之後內容又變了（例如匯入剛好完成）：要重新確認
       if (savedDraft !== d) throw new CallError('changed');
@@ -131,14 +132,15 @@ function DraftView({ c, onLocked }: { c: OwnerCampaign; onLocked: (c: OwnerCampa
   const noName = d.prizes.findIndex(p => !p.name.trim()), badQty = d.prizes.findIndex(p => !/^[1-9]\d*$/.test(p.qty));
   if (form && noName >= 0) todo.push([t.prizeName(noName + 1), `p${noName}`]);
   if (badQty >= 0) todo.push([t.qty, `q${badQty}`]);
-  if (form && !g.open) todo.push(...g.todo);
-  const total = g.f.pick ? 8 : 6, okN = Math.max(0, total - todo.length), fill = (id: string) => { setTab('edit'); setTimeout(() => goTo(id)); };
-  const prizes = prizesOf(d, t.prizeFallback).map(p => t.prizeLine(p.name, p.qty)), askLock = () => { reload().catch(() => {}); dlg.current!.showModal(); }, noLock = !people || busy || state === 'stale' || todo.length > 0;
+  const closed = !g.open && forms.length > 0; // 關閉報名後，下一步是開獎；要重新開放才需要補齊報名頁
+  const ready = !todo.length; if (g.open ? g.dirty : form && !closed) todo.push(...g.todo.filter(x => !g.open || x[1] !== 'pc' || !g.f.closes));
+  const total = g.f.pick ? 8 : 6, okN = Math.max(0, total - todo.length), fill = (id: string) => { if (g.todo.some(x => x[1] === id)) setMode('form'); setTab('edit'); setTimeout(() => goTo(id)); };
+  const prizes = prizesOf(d, t.prizeFallback).map(p => t.prizeLine(p.name, p.qty)), askLock = () => { reload().catch(() => {}); dlg.current!.showModal(); }, noLock = !people || busy || state === 'stale' || !ready || (g.open && g.dirty);
   const running = g.open && due > Date.now(), saving = state === 'saving' || (g.dirty && !g.open && !g.err), eligible = <><b>{t.eligible(people)}</b><SlotsNote slots={stats.slots} people={people} /></>;
   return <main className="page">
     <h1 className="sr">{d.title.trim() || t.untitled}</h1>
     <div className="hero split"><Seg label={t.modeLabel} value={mode} set={m => { setMode(m); setTab('edit'); }} items={[['form', t.modeOpen], ['list', t.modeList]]} />
-      <p role="status" className="status">{state === 'fail' || state === 'stale' ? <span className="warn">{msg} {state === 'stale' ? <button className="link" onClick={() => location.reload()}>{t.reload}</button> : <button className="link" onClick={() => flush().catch(() => {})}>{t.retry}</button>}</span> : saving ? t.saving : t.savedState}</p></div>
+      <p role="status" className="status">{state === 'fail' || state === 'stale' ? <span className="warn">{msg} {state === 'stale' ? <button className="link" onClick={() => location.reload()}>{t.reload}</button> : <button className="link" onClick={() => flush().catch(() => {})}>{t.retry}</button>}</span> : g.err && !g.open && g.err.code !== 'stale' ? <span className="warn">{t.pageFail} <button className="link" onClick={() => g.save(false, true)}>{t.retry}</button></span> : saving ? t.saving : g.held ? t.heldBack : t.savedState}</p></div>
     {old && <section className="card"><h2>{t.recoverTitle}</h2><p>{t.recoverBody}</p><div className="row"><button className="btn" onClick={() => { setD(old); forget(); }}>{t.recoverGo}</button><button className="btn quiet" onClick={forget}>{t.recoverDrop}</button></div></section>}
     {g.open && form && <PageShare slug={c.slug} url={url} />}
     <div className="duo"><div className="stack">
@@ -154,10 +156,11 @@ function DraftView({ c, onLocked }: { c: OwnerCampaign; onLocked: (c: OwnerCampa
       {(g.open || forms.length > 0) && <div><Signups id={c.id} list={forms} fields={g.live.fields.map(f => f.label)} reload={reload} /><Stats id={c.id} links={g.live.links} /></div>}
     </div>
     <section className="tix" aria-label={t.ticket}><div className="tix-in"><Prizes d={d} set={setD} people={form ? 0 : people} /><PlayPicker names={names} />
-      {form && !g.open && <div className="holes" role="img" aria-label={t.progress(okN, total)}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < okN ? 'ok' : ''} />)}</div>}
+      {form && !g.open && !closed && <div className="holes" role="img" aria-label={t.progress(okN, total)}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < okN ? 'ok' : ''} />)}</div>}
+      {form && closed && <div className="row"><button type="button" className="ghost" disabled={g.busy} onClick={() => (g.todo.length ? fill(g.todo[0][1]) : g.save(true))}>{t.openPageGo}</button></div>}
       {form && g.open && <div className="row">{running && <button type="button" className="ghost" disabled={noLock} onClick={askLock}>{t.lock}</button>}<button type="button" className="ghost" disabled={g.busy} onClick={() => g.save(false)}>{t.closePage}</button></div>}</div>
       {todo.length ? <Bar label={t.fillIn(todo[0][0])} go={() => fill(todo[0][1])}><b>{t.left(todo.length)}</b></Bar>
-        : form && !g.open ? <Bar label={t.openPageGo} disabled={g.busy} go={() => g.save(true)}><b>{t.allSet}</b></Bar>
+        : form && !g.open && !closed ? <Bar label={t.openPageGo} disabled={g.busy} go={() => g.save(true)}><b>{t.allSet}</b></Bar>
         : g.open && g.dirty ? <Bar label={t.savePage} disabled={g.busy} go={() => g.save(true)}><b>{t.unsent}</b></Bar>
         : form && running ? <Bar label={t.copyEntry} go={() => copy(url)}>{people ? eligible : <b>{t.pageIsOpen}</b>}</Bar>
         : <Bar tear label={t.lock} disabled={noLock} go={askLock}>{people ? eligible : <b>{t.emptyBar}</b>}</Bar>}</section></div>

@@ -62,7 +62,7 @@ test('品牌、邀請加碼、來源統計、通知得獎者', async ({ page, br
 });
 
 test('搜尋引擎與分享：每個公開頁都有自己的標題、描述、標準網址；私人頁不收錄', async ({ request, page }) => {
-  const map = await (await request.get('/sitemap.xml')).text(), urls = [...map.matchAll(/<loc>([^<]+)/g)].map(x => new URL(x[1]).pathname); expect(urls).toHaveLength(12); expect(urls).toContain('/zh-TW/guide/fair-draw');
+  const map = await (await request.get('/sitemap.xml')).text(), urls = [...map.matchAll(/<loc>([^<]+)/g)].map(x => new URL(x[1]).pathname); expect(urls).toHaveLength(12); expect(urls).toContain('/zh-TW/guide/fair-draw'); await page.goto('/zh-TW'); await expect(page.getByText('免費使用，不用登入就能抽')).toBeVisible();
   const robots = await (await request.get('/robots.txt')).text(); expect(robots).toContain('Disallow: /api/'); expect(robots).toContain('Sitemap: ');
   const seen = new Set<string>();
   for (const u of urls) {

@@ -319,3 +319,39 @@ test('票：重複與排除的當場標出來，按一下就能排除或放回�
 test('公開頁：親手改名單，指紋就對不上', async ({ page }) => {
   await page.goto('/zh-TW/guide/fair-draw'); await expect(page.getByText('這是原本的指紋')).toBeVisible(); await page.getByLabel('改改看這份名單').fill('王小明\n林美玲'); await expect(page.getByText('名單變了，指紋也變了')).toBeVisible(); await expect(page.locator('.fp .x').first()).toBeVisible();
 });
+
+test('報名頁開放後：改了要按更新才上線，沒填完不能更新，離開或鎖定都不會悄悄上線或丟掉', async ({ page, request }) => {
+  await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await page.locator('#entry-page').waitFor();
+  // 伺服器本身也不讓缺主辦單位的活動開放
+  const id = page.url().split('/').pop(), api = `/api/campaigns/${id}`, no = await page.evaluate(async u => (await fetch(u + '/page', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ intro: '', terms: '辦法', contact: 'a@brand.test', fields: [], links: [], invite: 0, open: true, closesAt: new Date(Date.now() + 864e5).toISOString(), retentionDays: 90, seen: '' }) })).status, api); expect(no).toBeGreaterThanOrEqual(400); expect(no).toBeLessThan(500); await page.reload(); await page.locator('#entry-page').waitFor();
+  await page.locator('#title').fill('夏日抽獎'); await page.locator('#org').fill('品牌'); await page.locator('#p0').fill('耳機'); await fillPage(page);
+  await page.getByRole('button', { name: '增加連結' }).click(); await page.getByLabel('連結 1 名稱', { exact: true }).fill('官網'); await page.getByLabel('連結 1 網址', { exact: true }).fill('https://example.com/shop'); await saved(page);
+  // 圖片換分頁預覽再回來還在；自己寫的辦法換掉後可以復原
+  await page.locator('.pg input[type=file]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }); await expect(page.getByAltText('目前的活動圖片')).toBeVisible();
+  await page.locator('.tabs button').nth(2).click(); await page.locator('.tabs button').first().click(); await expect(page.getByAltText('目前的活動圖片')).toBeVisible();
+  await page.getByText('看完整辦法').click(); await page.getByRole('button', { name: '自己寫' }).click(); await page.locator('#pt').fill('我自己寫的辦法'); await page.getByRole('button', { name: '改用選的' }).click(); await page.getByRole('button', { name: '復原' }).click(); await expect(page.locator('#pt')).toHaveValue('我自己寫的辦法');
+  await page.getByRole('button', { name: '改用選的' }).click(); await fillPage(page); await saved(page);
+  await page.locator('.bar .go').click(); const link = (await page.locator('.qr code').textContent())!, live = async () => (await request.get(link)).text(); expect(await live()).toContain('example.com/shop');
+  // 辦法改回沒選完：不能更新，也不能鎖定
+  await page.locator('#ta').selectOption(''); await expect(page.locator('.bar .go')).toHaveText(/^填/); await page.locator('#ta').selectOption({ index: 1 });
+  // 連結改到一半就離開：線上的內容不變
+  await page.getByLabel('連結 1 網址', { exact: true }).fill('http'); await page.getByRole('link', { name: '我的抽獎' }).click(); await expect(page.getByText('報名頁的修改沒有存到')).toBeVisible(); expect(await live()).toContain('example.com/shop');
+  await page.getByRole('link', { name: /夏日抽獎/ }).click(); await page.locator('#pi').fill('改過的介紹'); await expect(page.getByRole('button', { name: '更新報名頁' })).toBeVisible(); await expect(page.locator('.tix').getByRole('button', { name: '鎖定名單並開獎' })).toBeDisabled();
+  await page.getByRole('link', { name: '我的抽獎' }).click(); await expect(page.getByText('還沒更新，參加者看不到')).toBeVisible(); expect(await live()).not.toContain('改過的介紹'); await page.getByRole('button', { name: '更新報名頁' }).click(); await expect.poll(live).toContain('改過的介紹');
+  // 有人報名後關閉報名：下一步就是開獎
+  await page.goto(link); await page.getByLabel('姓名').fill('王小明'); await page.getByLabel('Email').fill('ming@mail.test'); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: '送出報名' }).click(); await page.locator('.ticket').waitFor();
+  await page.goto(`/zh-TW/campaigns/${id}`); await page.getByRole('button', { name: '關閉報名' }).click(); await expect(page.locator('.bar .go')).toHaveText('鎖定名單並開獎'); await expect(page.locator('.bar .go')).toBeEnabled();
+});
+
+test('自動儲存沒存到會說，可以再試；打到一半的信箱不會蓋掉存好的', async ({ page }) => {
+  await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await page.locator('#pm').fill('help@brand.test'); await saved(page);
+  await page.route('**/page', r => r.abort(), { times: 1 }); await page.locator('#pi').fill('介紹'); await expect(page.locator('.hero .status')).toContainText('報名頁沒存到'); await page.getByRole('button', { name: '再試一次' }).click(); await saved(page);
+  const put = page.waitForResponse(r => r.url().endsWith('/page')); await page.locator('#pm').fill('help@'); await put; await expect(page.locator('.hero .status')).toContainText('沒填完整的信箱或連結除外'); page.on('dialog', d => d.accept()); await page.reload(); await expect(page.locator('#pm')).toHaveValue('help@brand.test'); await expect(page.locator('#pi')).toHaveValue('介紹');
+});
+
+test('開放報名不會帶上試抽時排除的人；首頁的名單和條件留著', async ({ page }) => {
+  await page.goto('/zh-TW'); await page.getByLabel('貼上名單').fill('客戶甲\n客戶乙\n客戶丙'); await page.getByRole('button', { name: '變成票' }).click(); await page.locator('.pile').getByRole('button', { name: '客戶甲' }).click(); await expect(page.locator('.bar')).toContainText('2 人可以抽');
+  await page.locator('.hero .seg button').nth(1).click(); await page.getByRole('button', { name: '建立報名頁' }).click(); await expect(page).toHaveURL(/login/); expect(await page.evaluate(() => localStorage.getItem('ld-pending'))).not.toContain('客戶');
+  const post = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/campaigns')); await finishLogin(page); expect((await post).postData()).not.toContain('客戶'); await page.locator('#entry-page').waitFor();
+  await page.goto('/zh-TW'); await expect(page.locator('.bar')).toContainText('2 人可以抽');
+});

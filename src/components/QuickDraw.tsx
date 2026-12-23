@@ -40,9 +40,9 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
     setShow(x); setLast(x);
   }
   const [ask, setAsk] = useState<Draft | null>(null), dlg = useRef<HTMLDialogElement>(null);
-  // 開放報名時不帶貼上的名單，免得試抽用的名字混進正式活動
+  // 開放報名時不帶貼上的名單和排除的人，免得試抽用的名字混進正式活動，或傳到別人的帳號
   function start() {
-    const x = mode === 'open' ? { ...d, raw: '', batches: [] } : d;
+    const x = mode === 'open' || !entriesOf(d).length ? { ...EMPTY, title: d.title, organizer: d.organizer, prizes: d.prizes, uniqueWinners: d.uniqueWinners } : d;
     if (user) return create(x);
     const p: Pending = { id: crypto.randomUUID(), at: Date.now(), d: x };
     // 存不下就留在原頁，不能讓名單在登入途中不見
@@ -54,7 +54,7 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
     setCreating(true);
     try {
       const { id } = await call<{ id: string }>('/api/campaigns', 'POST', { title: x.title.trim() || t.untitled, organizer: x.organizer, prizes: prizesOf(x, t.prizeFallback), rules: rulesOf(x), entries: entriesOf(x), ...importMeta(x), as: user });
-      dropPending(); setD(y => (entriesOf(x).length ? EMPTY : { ...EMPTY, raw: y.raw, batches: y.batches })); router.push(`/${locale}/campaigns/${id}`);
+      dropPending(); setD(y => (entriesOf(x).length ? EMPTY : { ...y, title: '', organizer: '', prizes: EMPTY.prizes })); router.push(`/${locale}/campaigns/${id}`);
     } catch (e) { toast(errText(t, e)); setCreating(false); }
   }
   // 在別的分頁登出或刪除帳號：這一頁還留著的名單與紀錄也要清掉，不能再存回這台裝置
@@ -80,7 +80,7 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
         {open ? <Bar label={creating ? t.creating : t.makePage} disabled={creating} go={start}><b>{t.pageHint}</b>{!user && <span>{t.keepPage}</span>}</Bar>
           : <Bar tear label={t.draw} disabled={!people} go={draw}>{people ? <><b>{t.eligible(people)}</b><SlotsNote slots={stats.slots} people={people} /></> : <b>{t.emptyBar}</b>}</Bar>}</section>
     </div>
-    <nav className="band" aria-label={t.guides}><h2>{t.guides}</h2><div className="guides">{t.guideList.map(([slug, h]) => <Link key={slug} href={`/${locale}/guide/${slug}`}>{h}</Link>)}</div></nav>
+    <nav className="band" aria-label={t.guides}><p>{t.homeNote}</p><h2>{t.guides}</h2><div className="guides">{t.guideList.map(([slug, h]) => <Link key={slug} href={`/${locale}/guide/${slug}`}>{h}</Link>)}</div></nav>
     <dialog ref={dlg} className="modal" aria-labelledby="up-h" onCancel={e => { if (creating) e.preventDefault(); else dropPending(); }} onClose={() => setAsk(null)}>{ask && <><h2 id="up-h">{t.uploadTitle}</h2><p>{t.uploadBody(ask.title.trim() || t.untitled, entriesOf(ask).length, user)}</p><div className="row"><button className="btn" disabled={creating} onClick={() => { dropPending(); dlg.current!.close(); }}>{t.cancel}</button><button className="go" disabled={creating} onClick={() => create(ask)}>{t.uploadGo}</button></div></>}</dialog>
     {show && <Stage show={show} onClose={() => setShow(null)} actions={<>
       <button className="btn" onClick={() => copy(winnersText(show.title, show.prizes))}>{t.copy}</button>
