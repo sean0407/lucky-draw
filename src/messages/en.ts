@@ -131,7 +131,7 @@ const en: Dict = {
   termsBack: 'Use the choices',
   dataSay: ['Entries are deleted ', ' after the draw. For access or deletion, contact '],
   unsent: 'Changes not live yet',
-  fillIn: s => `Add ${s.toLowerCase()}`,
+  fillIn: s => `Next: ${s}`,
   left: n => `${n} to go`,
   allSet: 'All set',
   progress: (a, b) => `${a} of ${b} done`,

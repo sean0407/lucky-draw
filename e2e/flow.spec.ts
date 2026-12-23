@@ -61,7 +61,7 @@ test('公開抽獎：建立 → 鎖定 → 真實 drand 開獎 → 驗算 → �
   await pub.goto(link!); await expect(pub.getByRole('heading', { name: '還沒開獎' })).toBeVisible();
   const manage = page.url();
   await page.getByRole('button', { name: '鎖定名單並開獎' }).click(); await page.getByRole('button', { name: '鎖定並開獎', exact: true }).click();
-  await expect(page.locator('.waiting')).toBeVisible();
+  await expect(page.locator('.waiting')).toBeVisible({ timeout: 15000 }); // 鎖定時要向 drand 取得最新輪次，偶爾要好幾秒
   await expect(page.getByRole('button', { name: '關閉' })).toBeVisible({ timeout: 45000 });
   // 真的全螢幕，投影時看不到網址列
   await page.getByRole('button', { name: '全螢幕', exact: true }).click(); await expect(page.getByRole('button', { name: '離開全螢幕' })).toBeVisible(); await page.getByRole('button', { name: '離開全螢幕' }).click(); await expect(page.getByRole('button', { name: '全螢幕', exact: true })).toBeVisible();
@@ -78,7 +78,7 @@ test('公開抽獎：建立 → 鎖定 → 真實 drand 開獎 → 驗算 → �
   await page.getByLabel('補充說明').fill('打 0912345678 沒接'); await page.getByRole('button', { name: '重抽 1 位遞補者' }).click(); await expect(page.getByText('請拿掉電話或 Email')).toBeVisible(); await page.getByLabel('補充說明').fill('三天未回覆'); await page.getByRole('button', { name: '重抽 1 位遞補者' }).click();
   // 還沒開出遞補者之前，公開頁不能說已經換掉
   // 開著的公開頁會自己發現重抽，不用重新整理
-  await expect(page.locator('.waiting')).toBeVisible(); await pub.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await expect(pub.getByText('等待遞補')).toBeVisible(); await expect(pub.locator('.winners s')).toHaveCount(0);
+  await expect(page.locator('.waiting')).toBeVisible({ timeout: 15000 }); await pub.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await expect(pub.getByText('等待遞補')).toBeVisible(); await expect(pub.locator('.winners s')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '關閉' })).toBeVisible({ timeout: 45000 });
   await pub.reload(); await expect(pub.getByText('驗算通過')).toHaveCount(2); await expect(pub.getByText('已由第 2 次開獎遞補')).toBeVisible();
   // 匯出的是目前有效的完整名單，不是只有這一次抽到的
@@ -218,7 +218,7 @@ test('AC6：YouTube 匯入的錯誤與不完整狀態（模擬 YouTube 回應）
   await page.getByRole('button', { name: '建立公開抽獎' }).click(); await finishLogin(page); await upload(page); await page.getByLabel('活動名稱').fill('測試抽獎'); await saved(page);
   await page.reload(); await expect(page.getByText('這份名單不完整')).toBeVisible();
   await page.getByRole('button', { name: '鎖定名單並開獎' }).click(); await expect(page.getByRole('dialog').getByText('匯入不完整的來源')).toBeVisible();
-  await page.getByRole('button', { name: '鎖定並開獎', exact: true }).click(); await expect(page.locator('.waiting')).toBeVisible(); await page.goto((await page.locator('.share a').getAttribute('href'))!); await expect(page.getByText('YouTube 名單不完整')).toBeVisible();
+  await page.getByRole('button', { name: '鎖定並開獎', exact: true }).click(); await expect(page.locator('.waiting')).toBeVisible({ timeout: 15000 }); await page.goto((await page.locator('.share a').getAttribute('href'))!); await expect(page.getByText('YouTube 名單不完整')).toBeVisible();
 });
 
 test('AC12：刪除個資後公開頁仍可驗算；刪除草稿；刪除帳號', async ({ page }) => {

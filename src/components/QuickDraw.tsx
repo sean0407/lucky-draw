@@ -66,10 +66,10 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
     if (campaigns && user && p && want === p.id) { history.replaceState(null, '', location.pathname); if (entriesOf(p.d).length) setAsk(p.d); else { setMode('open'); create(p.d); } } // 沒有名單就沒有東西會傳錯帳號，不用再確認一次
   }, []);
   useEffect(() => { if (ask) dlg.current!.showModal(); }, [ask]);
-  const open = mode === 'open';
+  const open = mode === 'open', won = last ? last.prizes.flatMap(p => p.winners) : [];
   return <main className="page">
     <div className="hero split"><h1>{t.heroTitle}</h1>{campaigns && <Seg label={t.modeLabel} value={mode} set={setMode} items={[['draw', t.modeDraw], ['open', t.modeOpen]]} />}</div>
-    {last && !show && <section className="last" aria-label={t.results}><b>{t.lastWon}</b><ul className="pile">{last.prizes.flatMap(p => p.winners).slice(0, 12).map((w, i) => <li key={i}><span className="tk"><b>{w}</b></span></li>)}</ul><button className="btn" onClick={() => setShow(last)}>{t.play}</button></section>}
+    {last && !show && <section className="last" aria-label={t.results}><b>{t.lastWon}</b><ul className="pile">{won.slice(0, 5).map((w, i) => <li key={i}><span className="tk"><b>{w}</b></span></li>)}{won.length > 5 && <li><span className="tk"><b>{t.moreTk(won.length - 5)}</b></span></li>}</ul><button className="btn" onClick={() => setShow(last)}>{t.play}</button></section>}
     <div className={'duo' + (ready ? '' : ' cloak')}>
       {open ? <div className="pg"><div className="cover"><Line big id="title" value={d.title} label={t.titleLabel} set={v => setD(x => ({ ...x, title: v }))} /><Line id="org" value={d.organizer} label={t.orgLabel} set={v => setD(x => ({ ...x, organizer: v }))} /></div>
         <div className="pg-in">{[t.yourName, t.email].map(x => <div key={x}><span className="lab">{x}</span><div className="fake" /></div>)}<div className="chips">{t.openPerks.map(x => <span className="state" key={x}>{x}</span>)}</div></div></div>
