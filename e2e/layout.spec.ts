@@ -14,10 +14,12 @@ async function check(page: Page, name: string) {
     const clipped = [...root.querySelectorAll('button,.btn')].filter(e => vis(e) && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
     // 靠右排列的按鈕會從左邊超出去，頁面不會出現橫向捲軸，要另外量
     const box = root.getBoundingClientRect(), outside = [...root.querySelectorAll('button,.btn,input:not([hidden]),select')].filter(e => { const b = e.getBoundingClientRect(); return vis(e) && !e.closest('[aria-hidden=true]') && b.width > 1 && (b.left < Math.max(0, box.left) + 4 || b.right > Math.min(innerWidth, box.right) - 4); }).map(e => e.textContent || e.id);
+    // 底部票根：文字不能被按鈕擠成很多行
+    const bar = root.querySelector('.bar p b'); if (bar && bar.getBoundingClientRect().height > 80) squeezed.push(bar.textContent);
     return { over, squeezed, small, clipped, outside };
   });
   await page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: !(await page.locator('dialog[open]').count()) });
-  expect(r, name).toEqual({ over: false, squeezed: [], small: [], clipped: [], outside: [] });
+  expect.soft(r, name).toEqual({ over: false, squeezed: [], small: [], clipped: [], outside: [] });
 }
 for (const lang of ['zh-TW', 'en']) for (const [w, h] of [[320, 568], [375, 812], [1280, 800]]) test(`版面 ${lang} ${w}`, async ({ page, browser }) => {
   const en = lang === 'en', id = `${lang}-${w}`;
@@ -28,7 +30,7 @@ for (const lang of ['zh-TW', 'en']) for (const [w, h] of [[320, 568], [375, 812]
   await page.locator('.plays button').first().click();
   await page.locator('#raw').fill(long);
   for (let i = 0; i < 4; i++) { await page.getByRole('button', { name: en ? 'Add a prize' : '增加獎項' }).click(); await page.locator(`#p${i}`).fill('非常長的獎項名稱 Premium Wireless Noise Cancelling Headphones ' + (i === 1 ? LONG + LONG.slice(0, 5) : i)); }
-  await page.locator('#q1').fill('20');
+  await page.locator('#q1').fill('20'); if (w > 860) await page.locator('.tix').evaluate(e => e.scrollIntoView()); if (w > 860) await expect(page.locator('.bar .go')).toBeInViewport({ ratio: 1 }); // 獎項再多，開獎按鈕都看得到
   await page.locator('details.rules summary').click(); await page.locator('#minTags').fill('1'); await page.locator('#minTags').fill('0');
   await page.locator('details.fold > summary').first().click(); await check(page, `${id}-2-filled`); await page.getByRole('button', { name: en ? 'Make tickets' : '變成票' }).click(); await page.waitForTimeout(700); await check(page, `${id}-34-pile`);
   await page.locator('.bar .go').click(); await page.waitForTimeout(500); await check(page, `${id}-3-reel`);
@@ -38,7 +40,7 @@ for (const lang of ['zh-TW', 'en']) for (const [w, h] of [[320, 568], [375, 812]
   await check(page, `${id}-35-last`); await source(page, 1); await check(page, `${id}-36-open`); await source(page, 0); await page.getByRole('button', { name: en ? 'Create a public draw' : '建立公開抽獎' }).click();
   const email = newEmail().replace('@', '.a.very.long.email.address.for.layout@');
   await page.locator('#email').fill(email); await check(page, `${id}-11-login`); await page.locator('.login form .go').click(); await page.locator('.login [role=status]').waitFor(); await check(page, `${id}-12-sent`);
-  await page.goto(await mailLink(email)); await page.locator('.login b').waitFor(); await check(page, `${id}-13-verify`); await page.locator('.login .go').click(); await page.locator('.modal[open]').waitFor(); await check(page, `${id}-15-upload`); await page.locator('.modal .go').click(); await page.locator('.share').waitFor(); await page.locator('#title').fill('超長活動名稱週年慶感謝祭 ' + LONG.slice(0, 40)); await page.locator('#org').fill(LONG + LONG.slice(0, 20)); await check(page, `${id}-5-draft`);
+  await page.goto(await mailLink(email)); await page.locator('.login b').waitFor(); await check(page, `${id}-13-verify`); await page.locator('.login .go').click(); await page.locator('.modal[open]').waitFor(); await check(page, `${id}-15-upload`); await page.locator('.modal .go').click(); await page.locator('.share').waitFor(); await page.locator('#p4').fill('第五個獎'); await page.locator('#title').fill('超長活動名稱週年慶感謝祭 ' + LONG.slice(0, 40)); await page.locator('#org').fill(LONG + LONG.slice(0, 20)); await check(page, `${id}-5-draft`);
   await page.locator('.social > summary').click(); await page.locator('.dc summary').click(); await page.locator('.dc > .btn').click(); await page.locator('.dc .batches').waitFor(); await page.locator('#dl').fill('https://discord.com/channels/100/110/111'); await page.locator('#dl ~ .btn').click(); await page.locator('.dc fieldset').waitFor(); await check(page, `${id}-23-discord`);
   await page.locator('.dc [type=radio]').last().check(); await page.locator('.dc .main').click(); await check(page, `${id}-24-discord-range`); await page.locator('.dc summary').click();
   // 報名頁

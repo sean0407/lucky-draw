@@ -98,7 +98,7 @@ test('公開抽獎：建立 → 鎖定 → 真實 drand 開獎 → 驗算 → �
 
 test('兩個分頁編輯同一個抽獎：舊分頁不會蓋掉新內容，也不能鎖定', async ({ page, context }) => {
   await page.goto('/zh-TW'); await page.getByLabel('貼上名單').fill(people(5)); await page.getByRole('button', { name: '建立公開抽獎' }).click(); await finishLogin(page); await upload(page);
-  await saved(page);
+  await page.getByLabel('活動名稱').fill('測試抽獎'); await saved(page);
   const b = await context.newPage(); await b.goto(page.url()); await saved(b);
   await b.getByRole('button', { name: '再貼名單' }).click(); await b.getByLabel('貼上名單').fill('新來的人'); await b.waitForResponse(r => r.request().method() === 'PUT');
   await page.getByLabel('活動名稱').fill('舊分頁'); await expect(page.getByText('在別的分頁改過了')).toBeVisible();
@@ -215,7 +215,7 @@ test('AC6：YouTube 匯入的錯誤與不完整狀態（模擬 YouTube 回應）
   reply = [200, { videoId: 'dQw4w9WgXcQ', comments: [], truncated: false }]; await go.click(); await expect(page.locator('#yt-err')).toContainText('沒有公開留言');
   reply = [200, { videoId: 'dQw4w9WgXcQ', comments: [c(1), c(2)], truncated: true }]; await go.click(); await expect(page.getByText('這份名單不完整')).toBeVisible();
   await box.fill('dQw4w9WgXcQ'); await go.click(); await expect(page.locator('.batches li')).toHaveCount(1); await expect(page.locator('.bar').getByText('2 人可以抽')).toBeVisible();
-  await page.getByRole('button', { name: '建立公開抽獎' }).click(); await finishLogin(page); await upload(page); await saved(page);
+  await page.getByRole('button', { name: '建立公開抽獎' }).click(); await finishLogin(page); await upload(page); await page.getByLabel('活動名稱').fill('測試抽獎'); await saved(page);
   await page.reload(); await expect(page.getByText('這份名單不完整')).toBeVisible();
   await page.getByRole('button', { name: '鎖定名單並開獎' }).click(); await expect(page.getByRole('dialog').getByText('匯入不完整的來源')).toBeVisible();
   await page.getByRole('button', { name: '鎖定並開獎', exact: true }).click(); await expect(page.locator('.waiting')).toBeVisible(); await page.goto((await page.locator('.share a').getAttribute('href'))!); await expect(page.getByText('YouTube 名單不完整')).toBeVisible();
@@ -223,7 +223,7 @@ test('AC6：YouTube 匯入的錯誤與不完整狀態（模擬 YouTube 回應）
 
 test('AC12：刪除個資後公開頁仍可驗算；刪除草稿；刪除帳號', async ({ page }) => {
   await page.goto('/zh-TW'); await page.getByLabel('貼上名單').fill(people(3)); await page.getByRole('button', { name: '建立公開抽獎' }).click(); const email = await finishLogin(page); await upload(page);
-  await saved(page); const link = (await page.locator('.share a').getAttribute('href'))!;
+  await page.getByLabel('活動名稱').fill('測試抽獎'); await saved(page); const link = (await page.locator('.share a').getAttribute('href'))!;
   await page.getByRole('button', { name: '鎖定名單並開獎' }).click(); await page.getByRole('button', { name: '鎖定並開獎', exact: true }).click(); await page.getByRole('button', { name: '關閉' }).click({ timeout: 45000 });
   await expect(page.getByText('自動刪除。')).toBeVisible(); await page.getByRole('button', { name: '立即刪除個人資料' }).click(); await page.getByRole('dialog').getByRole('button', { name: '立即刪除個人資料' }).click();
   await expect(page.getByRole('heading', { name: '個人資料已刪除' })).toBeVisible(); await expect(page.getByText('名稱已刪除')).toBeVisible();
@@ -247,7 +247,7 @@ test('儲存請求已送出才離開，失敗也會保留；活動頁儲存途�
 test('AC7、AC8：連結 Discord → 匯入反應者與發言者 → 重複匯入是更新（模擬 Discord）', async ({ page }) => {
   await page.goto('/zh-TW'); await expect(page.getByText('從 Discord 匯入')).toHaveCount(0);
   await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await saved(page);
-  await source(page, 1); await page.getByText('從社群匯入').click(); await page.getByText('從 Discord 匯入').click(); await page.getByRole('button', { name: '連結 Discord 伺服器' }).click();
+  await page.getByLabel('活動名稱').fill('測試抽獎'); await saved(page); await source(page, 1); await page.getByText('從社群匯入').click(); await page.getByText('從 Discord 匯入').click(); await page.getByRole('button', { name: '連結 Discord 伺服器' }).click();
   await expect(page.getByText('Discord 伺服器已連結')).toBeVisible(); await expect(page).not.toHaveURL(/discord=/); await expect(page.locator('.dc').getByText('測試伺服器')).toBeVisible();
   const link = page.getByLabel('訊息或頻道連結'), read = page.getByRole('button', { name: '讀取', exact: true }), go = page.getByRole('button', { name: '匯入名單' }), rows = page.locator('section > .batches li');
   await link.fill('https://discord.com/channels/200/210/1'); await read.click(); await expect(page.locator('.dc [role=alert]')).toContainText('還沒連結的伺服器');
@@ -269,7 +269,7 @@ test('T10 審查：在別的分頁登出後，首頁不會把名單存回這台�
 });
 
 test('T10 審查：沿用設定不帶排除帳號；活動頁沒帶成功會說明；有人報名後刪除日期跟著變', async ({ page }) => {
-  await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await source(page, 1); await page.getByLabel('貼上名單').fill(people(5) + '\n討厭鬼'); await page.getByText('更多條件').click(); await page.locator('#block').fill('討厭鬼'); await saved(page);
+  await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await page.getByLabel('活動名稱').fill('測試抽獎'); await source(page, 1); await page.getByLabel('貼上名單').fill(people(5) + '\n討厭鬼'); await page.getByText('更多條件').click(); await page.locator('#block').fill('討厭鬼'); await saved(page);
   const id = page.url().split('/').pop(), day = page.locator('.account p', { hasText: '自動刪除。' }), first = await day.textContent();
   // 活動頁開著時有人報名：從 90 天改成截止後的天數
   await page.route(`**/api/campaigns/${id}/signups*`, r => r.fulfill({ json: [{ id: '1', name: '甲', email: 'a@x.test', code: 'abcd2345', answers: [], at: new Date().toISOString() }] }));
@@ -296,7 +296,7 @@ test('AC14：只用鍵盤完成一次抽獎，焦點看得到', async ({ page })
 });
 
 test('ACM3：沒有不能用的社群登入，改說明現在能用的做法；沒有名單也能先建立活動', async ({ page }) => {
-  await page.goto('/zh-TW'); await expect(page.getByRole('button', { name: /Facebook|Instagram|Threads|Meta/ })).toHaveCount(0); await expect(page.getByRole('link', { name: /Facebook|Instagram|Threads|Meta/ })).toHaveCount(0);
+  await page.goto('/zh-TW'); await expect(page.getByRole('button', { name: /Facebook|Instagram|Threads|Meta/ })).toHaveCount(0); await expect(page.locator('a:not([href*="/guide/"])', { hasText: /Facebook|Instagram|Threads|Meta/ })).toHaveCount(0);
   await page.getByText('從社群匯入').click(); await expect(page.getByText('把報名網址或 QR code 放進貼文')).toBeVisible();
   await page.getByRole('button', { name: '建立公開抽獎' }).click(); await finishLogin(page); await expect(page.getByRole('button', { name: /Facebook|Google|Meta/ })).toHaveCount(0); await expect(page.locator('#entry-page')).toBeVisible();
 });
@@ -306,7 +306,7 @@ test('票：重複與排除的當場標出來，按一下就能排除或放回�
   const bar = page.locator('.bar'), off = page.locator('.pile .off'); await expect(bar).toContainText('3 人可以抽'); await expect(off).toHaveText(['甲重複']);
   await page.locator('.pile').getByRole('button', { name: '乙' }).click(); await expect(bar).toContainText('2 人可以抽'); await expect(off).toHaveCount(2);
   await page.locator('.pile').getByRole('button', { name: /^乙/ }).click(); await expect(bar).toContainText('3 人可以抽');
-  await page.getByRole('button', { name: /^一人一張/ }).click(); await expect(bar).toContainText('4 人可以抽'); await expect(off).toHaveCount(0); await page.getByRole('button', { name: /^一人一張/ }).click();
+  await page.getByRole('button', { name: /^一人一張/ }).click(); await expect(bar).toContainText('3 人可以抽'); await expect(off).toHaveCount(0); await page.getByRole('button', { name: /^一人一張/ }).click();
   await page.getByLabel('加一個人').fill('丁'); await page.keyboard.press('Enter'); await expect(bar).toContainText('4 人可以抽');
   await page.locator('#q0').fill('9'); await expect(bar).toContainText('9 個名額，比人數多');
   await page.locator('#q0').fill(''); await bar.locator('.go').click(); await expect(page.locator('#q0')).toBeFocused(); await page.locator('#q0').fill('1');

@@ -68,7 +68,7 @@ test('搜尋引擎與分享：每個公開頁都有自己的標題、描述、�
   for (const u of urls) {
     const r = await request.get(u); expect(r.status(), u).toBe(200); const html = await r.text(), one = (re: RegExp) => html.match(re)?.[1] ?? '';
     const title = one(/<title>([^<]+)/), desc = one(/name="description" content="([^"]+)/); for (const x of [title, desc]) { expect(x, u).not.toBe(''); expect(seen.has(x), x).toBe(false); seen.add(x); }
-    expect(new URL(one(/rel="canonical" href="([^"]+)/)).pathname).toBe(u); expect(html.match(/hrefLang="/g)).toHaveLength(3); expect(html.match(/<h1/g)).toHaveLength(1); expect(html).not.toContain('noindex');
+    expect(new URL(one(/rel="canonical" href="([^"]+)/)).pathname).toBe(u); expect(html.match(/<link[^>]+hrefLang="/g)).toHaveLength(3); expect(html.match(/<h1/g)).toHaveLength(1); expect(html).not.toContain('noindex');
     for (const [, x] of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(x);
   }
   for (const u of ['/zh-TW/login', '/zh-TW/nope']) expect(await (await request.get(u)).text(), u).toContain('noindex');
