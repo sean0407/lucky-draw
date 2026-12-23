@@ -42,12 +42,13 @@ export function useStored<T>(key: string, initial: T) {
   useEffect(() => { if (ready) try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }, [key, v, ready]);
   return [v, set, ready] as const;
 }
-export function useTime(iso: string | number | null) {
+// 用看的人的當地時間。在台灣看中文頁不用再標時區；sec 給要核對先後順序的時間用
+export function useTime(iso: string | number | null, sec = false) {
   const { locale } = useApp(), [s, set] = useState('');
-  useEffect(() => { set(iso ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso)) + ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone : ''); }, [iso, locale]);
+  useEffect(() => { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; set(iso ? new Intl.DateTimeFormat(locale, { year: 'numeric', month: locale === 'en' ? 'short' : 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(sec && { second: '2-digit' }), ...((locale === 'en' || zone !== 'Asia/Taipei') && { timeZoneName: 'short' }) }).format(new Date(iso)) : ''); }, [iso, locale, sec]);
   return s;
 }
-export const Time = ({ at }: { at: string | number | null }) => <>{useTime(at)}</>;
+export const Time = ({ at, sec }: { at: string | number | null; sec?: boolean }) => <>{useTime(at, sec)}</>;
 export function Day({ at }: { at: string }) {
   const { locale } = useApp(), [s, set] = useState('');
   useEffect(() => set(new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(at))), [at, locale]);

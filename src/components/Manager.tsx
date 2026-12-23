@@ -1,14 +1,18 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { themeVars } from '@/lib/color';
+import { LOCALES, dict } from '@/lib/i18n';
 import type { Dates, OwnerCampaign } from '@/lib/campaigns';
 import { draftFrom, dropOld, entriesOf, importMeta, prizesOf, rulesOf, type Draft } from '@/lib/draft';
 import { onWipe, dropRecover, readRecover, saveRecover } from '@/lib/localdata';
 import { activeWinners, replacedIn, waitingIn, wonKey } from '@/lib/draw';
 import { signupEntry } from '@/lib/entry';
+import { maskName } from '@/lib/filter';
 import type { Signup } from '@/lib/signups';
 import { downloadCards } from './cardImage';
-import { Editor, useDraftStats } from './Editor';
-import { PageSettings, Signups } from './PageSettings';
+import { ListPanel, Prizes, SlotsNote, useDraftStats } from './Editor';
+import { Art, Bar, goTo, Line, Seal, Seg } from './kit';
+import { PageEditor, PageShare, Signups, useEntryUrl, usePage } from './PageSettings';
 import { PlayPicker, playNow, Stage, type Show } from './Stage';
 import { Stats } from './Stats';
 import { Winners } from './Winners';
@@ -29,7 +33,7 @@ function Share({ slug, site }: { slug: string; site: string | null }) {
   const { t, locale } = useApp(), copy = useCopy(), [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(site ?? location.origin), [site]);
   const path = `/${locale}/v/${slug}`;
-  return <section className="share"><div><h2>{t.shareTitle}</h2><p>{t.shareHint}</p><code>{origin + path}</code></div><div className="row"><button className="btn" onClick={() => copy(origin + path)}>{t.copyLink}</button><a className="btn" href={path} target="_blank" rel="noreferrer">{t.openPage}</a></div></section>;
+  return <section className="share card split"><div><b>{t.shareTitle}</b><code>{origin + path}</code></div><div className="row"><button className="btn" onClick={() => copy(origin + path)}>{t.copyLink}</button><a className="btn" href={path} target="_blank" rel="noreferrer">{t.openPage}</a></div></section>;
 }
 
 type SaveState = 'saved' | 'saving' | 'fail' | 'stale';
@@ -81,12 +85,27 @@ function useAutosave(c: OwnerCampaign, d: Draft) {
   return { state, msg, flush, settleAll, stop, dates, setDates };
 }
 
+type Tab = 'edit' | 'closed' | 'draw' | 'result';
+// 參加者在每個階段會看到的畫面，用這個活動自己的名稱、獎項和動畫
+function Preview({ tab, prizes, names }: { tab: Exclude<Tab, 'edit'>; prizes: string[]; names: string[] }) {
+  const { t } = useApp(), who = names.length ? names : t.artNames, play = playNow();
+  if (tab === 'closed') return <div className="empty"><h2>{t.closedTitle}</h2><p>{t.closedHint}</p></div>;
+  if (tab === 'draw') return <div className="stagebit"><Art play={play} names={who} />{t.waiting}</div>;
+  return <><dl className="winners">{prizes.map((x, i) => <div key={i}><dt>{x}</dt><dd><span className="tk"><b>{maskName(who[i % who.length])}</b></span></dd></div>)}</dl><div className="verdict good"><Seal ok /><div><b>{t.verifyOk}</b></div></div></>;
+}
+
+const blankTitle = (s: string) => LOCALES.some(l => dict(l).untitled === s);
 function DraftView({ c, onLocked }: { c: OwnerCampaign; onLocked: (c: OwnerCampaign) => void }) {
-  const { t, toast } = useApp(), [d, setD] = useState<Draft>(() => draftFrom(c, t.saved)), [forms, reload] = useSignups(c.id), [pg, setPg] = useState({ open: c.open, fields: c.page.fields, links: c.page.links });
-  const extra = useMemo(() => forms.map(signupEntry), [forms]), stats = useDraftStats(d, extra), people = stats.filtered.people.length, listed = useDraftStats(d).filtered.people.length;
+  const { t, toast } = useApp(), copy = useCopy(), [d, setD] = useState<Draft>(() => { const x = draftFrom(c, t.saved); return { ...x, title: blankTitle(x.title) ? '' : x.title, prizes: x.prizes.map((p, i) => (LOCALES.some(l => dict(l).prizeFallback(i + 1) === p.name) ? { ...p, name: '' } : p)) }; }), [forms, reload] = useSignups(c.id);
+  const extra = useMemo(() => forms.map(signupEntry), [forms]), stats = useDraftStats(d, extra), people = stats.filtered.people.length, listed = useDraftStats(d).filtered.people.length, names = useMemo(() => stats.filtered.people.slice(0, 6).map(p => p.name), [stats.filtered]);
   // 報名會持續進來，頁面開著時每 20 秒更新
   useEffect(() => { reload().catch(() => {}); const k = setInterval(() => { if (!document.hidden) reload().catch(() => {}); }, 20000); return () => clearInterval(k); }, [reload]);
   const { state, msg, flush, settleAll, stop, dates, setDates } = useAutosave(c, d), [busy, setBusy] = useState(false), dlg = useRef<HTMLDialogElement>(null);
+  const g = usePage(c, settleAll, setDates), url = useEntryUrl(c.slug, c.site), [tab, setTab] = useState<Tab>('edit');
+  const [mode, setMode] = useState<'form' | 'list'>(c.entries.length && !c.open ? 'list' : 'form'), form = mode === 'form';
+  useEffect(() => { if (new URLSearchParams(location.search).has('discord')) setMode('list'); }, []); // 從 Discord 授權回來，接著匯入名單
+  // 截止時間到了，主要按鈕要從「複製報名網址」變成開獎
+  const [, tick] = useState(0), due = g.f.closes ? Date.parse(g.f.closes) : 0; useEffect(() => { const left = due - Date.now(); if (left <= 0 || left > 2 ** 31) return; const k = setTimeout(() => tick(x => x + 1), left + 500); return () => clearTimeout(k); }, [due]);
   // 從沒人報名變成有人報名（或相反）時，保存期限的算法不同，要重新取得日期
   const used = forms.length > 0, was = useRef(false);
   useEffect(() => { if (was.current === used) return; was.current = used; call<OwnerCampaign>(`/api/campaigns/${c.id}`).then(({ deleteAt, socialUntil }) => setDates({ deleteAt, socialUntil }), () => { was.current = !used; }); }, [forms, used, c.id, setDates]);
@@ -102,18 +121,48 @@ function DraftView({ c, onLocked }: { c: OwnerCampaign; onLocked: (c: OwnerCampa
       // 伺服器算出的匯入名單人數必須等於畫面上的人數
       if (saved.people !== listed) throw new CallError('stale');
       const r = await call<OwnerCampaign>(`/api/campaigns/${c.id}/lock`, 'POST', saved);
-      dlg.current?.close(); onLocked(r);
+      g.stop(); dlg.current?.close(); onLocked(r);
     } catch (e) { dlg.current?.close(); toast(errText(t, e)); setBusy(false); }
   }
+  // 還缺什麼：主要按鈕直接寫下一個要填的欄位，按了就跳過去
+  const todo: [string, string][] = [];
+  if (!d.title.trim()) todo.push([t.titleLabel, 'title']);
+  if (form && !d.organizer.trim()) todo.push([t.orgLabel, 'org']);
+  const noName = d.prizes.findIndex(p => !p.name.trim()), badQty = d.prizes.findIndex(p => !/^[1-9]\d*$/.test(p.qty));
+  if (form && noName >= 0) todo.push([t.prizeName(noName + 1), `p${noName}`]);
+  if (badQty >= 0) todo.push([t.qty, `q${badQty}`]);
+  if (form && !g.open) todo.push(...g.todo);
+  const total = g.f.pick ? 8 : 6, okN = Math.max(0, total - todo.length), fill = (id: string) => { setTab('edit'); setTimeout(() => goTo(id)); };
+  const prizes = prizesOf(d, t.prizeFallback).map(p => t.prizeLine(p.name, p.qty)), askLock = () => { reload().catch(() => {}); dlg.current!.showModal(); }, noLock = !people || busy || state === 'stale' || todo.length > 0;
+  const running = g.open && due > Date.now(), saving = state === 'saving' || (g.dirty && !g.open && !g.err), eligible = <><b>{t.eligible(people)}</b><SlotsNote slots={stats.slots} people={people} /></>;
   return <main className="page">
-    <div className="hero small"><h1>{d.title.trim() || t.untitled}</h1><p role="status">{state === 'saving' ? t.saving : state === 'saved' ? t.savedState : <span className="warn">{msg} {state === 'stale' ? <button className="link" onClick={() => location.reload()}>{t.reload}</button> : <button className="link" onClick={() => flush().catch(() => {})}>{t.retry}</button>}</span>}</p></div>
+    <h1 className="sr">{d.title.trim() || t.untitled}</h1>
+    <div className="hero split"><Seg label={t.modeLabel} value={mode} set={m => { setMode(m); setTab('edit'); }} items={[['form', t.modeOpen], ['list', t.modeList]]} />
+      <p role="status" className="status">{state === 'fail' || state === 'stale' ? <span className="warn">{msg} {state === 'stale' ? <button className="link" onClick={() => location.reload()}>{t.reload}</button> : <button className="link" onClick={() => flush().catch(() => {})}>{t.retry}</button>}</span> : saving ? t.saving : t.savedState}</p></div>
     {old && <section className="card"><h2>{t.recoverTitle}</h2><p>{t.recoverBody}</p><div className="row"><button className="btn" onClick={() => { setD(old); forget(); }}>{t.recoverGo}</button><button className="btn quiet" onClick={forget}>{t.recoverDrop}</button></div></section>}
-    <Share slug={c.slug} site={c.site} />
-    <Editor d={d} set={setD} stats={stats} named before={settleAll} taken={forms.length} after={<>
-      <PageSettings c={c} onSaved={({ dates, ...x }) => { setPg(x); setDates(dates); }} before={settleAll} title={d.title.trim()} organizer={d.organizer.trim()} prizes={prizesOf(d, t.prizeFallback).map(p => t.prizeLine(p.name, p.qty))} />
-      {(pg.open || forms.length > 0) && <Signups id={c.id} list={forms} fields={pg.fields.map(f => f.label)} reload={reload} />}{(pg.open || forms.length > 0) && <Stats id={c.id} links={pg.links} />}<Remove c={c} gone={stop} dates={dates} /></>} />
-    <div className="bar"><div className="bar-in"><p>{people ? <><b>{t.eligible(people)}</b><span>{t.slots(stats.slots)}</span></> : <span>{t.emptyBar}</span>}</p><button className="go" disabled={!people || busy || state === 'stale'} onClick={() => { reload().catch(() => {}); dlg.current!.showModal(); }}>{t.lock}</button></div></div>
-    <dialog ref={dlg} className="modal" aria-labelledby="lock-h" onCancel={e => { if (busy) e.preventDefault(); }}><h2 id="lock-h">{t.lockTitle}</h2><p>{t.lockBody(people, stats.slots)}</p>{forms.length > 0 && <p>{t.lockSignups}</p>}{d.batches.some(b => b.partial) && <p className="warn">{t.lockPartial}</p>}<div className="row"><button className="btn" autoFocus onClick={() => dlg.current!.close()} disabled={busy}>{t.cancel}</button><button className="go" onClick={lock} disabled={busy}>{busy ? t.saving : t.lockYes}</button></div></dialog>
+    {g.open && form && <PageShare slug={c.slug} url={url} />}
+    <div className="duo"><div className="stack">
+      <div className="tabs" role="group" aria-label={t.tabsLabel}>{([['edit', form ? t.tabs.signup : t.tabs.list], ...(form ? [['closed', t.tabs.closed]] : []), ['draw', t.tabs.draw], ['result', t.tabs.result]] as [Tab, string][]).map(([k, x]) => <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{x}</button>)}</div>
+      <div className="pg" style={themeVars(c.brand.color) as CSSProperties}>
+        <div className="cover">{c.brand.logo > 0 && <img className="brandmark" src={`/api/brand/logo?r=${c.brand.logo}`} alt="" />}
+          <Line big id="title" value={d.title} label={t.titleLabel} set={v => setD(x => ({ ...x, title: v }))} />
+          <Line id="org" value={d.organizer} label={t.orgLabel} set={v => setD(x => ({ ...x, organizer: v }))} /></div>
+        {tab !== 'edit' ? <div className="pg-in"><Preview tab={tab} prizes={prizes} names={names} /></div> : form ? <PageEditor c={c} g={g} prizes={prizes} /> : <div className="pg-in"><ListPanel d={d} set={setD} stats={stats} before={settleAll} taken={forms.length} /></div>}
+      </div>
+      <p className="warn status" role="alert">{g.err?.text}{g.err?.code === 'stale' && <> <button className="link" onClick={() => location.reload()}>{t.reload}</button></>}</p>
+      {!form && !g.open && <Share slug={c.slug} site={c.site} />}
+      {(g.open || forms.length > 0) && <div><Signups id={c.id} list={forms} fields={g.live.fields.map(f => f.label)} reload={reload} /><Stats id={c.id} links={g.live.links} /></div>}
+    </div>
+    <section className="tix" aria-label={t.ticket}><div className="tix-in"><Prizes d={d} set={setD} people={form ? 0 : people} /><PlayPicker names={names} />
+      {form && !g.open && <div className="holes" role="img" aria-label={t.progress(okN, total)}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < okN ? 'ok' : ''} />)}</div>}
+      {form && g.open && <div className="row">{running && <button type="button" className="ghost" disabled={noLock} onClick={askLock}>{t.lock}</button>}<button type="button" className="ghost" disabled={g.busy} onClick={() => g.save(false)}>{t.closePage}</button></div>}</div>
+      {todo.length ? <Bar label={t.fillIn(todo[0][0])} go={() => fill(todo[0][1])}><b>{t.left(todo.length)}</b></Bar>
+        : form && !g.open ? <Bar label={t.openPageGo} disabled={g.busy} go={() => g.save(true)}><b>{t.allSet}</b></Bar>
+        : g.open && g.dirty ? <Bar label={t.savePage} disabled={g.busy} go={() => g.save(true)}><b>{t.unsent}</b></Bar>
+        : form && running ? <Bar label={t.copyEntry} go={() => copy(url)}>{people ? eligible : <b>{t.pageIsOpen}</b>}</Bar>
+        : <Bar tear label={t.lock} disabled={noLock} go={askLock}>{people ? eligible : <b>{t.emptyBar}</b>}</Bar>}</section></div>
+    <Remove c={c} gone={() => { stop(); g.stop(); }} dates={dates} />
+    <dialog ref={dlg} className="modal" aria-labelledby="lock-h" onCancel={e => { if (busy) e.preventDefault(); }}><h2 id="lock-h">{t.lockTitle}</h2><p>{t.lockBody(people, stats.slots)}</p>{stats.slots > people && <p className="warn">{t.slotsOver(stats.slots)}</p>}{g.open && <p>{t.lockSignups}</p>}{d.batches.some(b => b.partial) && <p className="warn">{t.lockPartial}</p>}<div className="row"><button className="btn" autoFocus onClick={() => dlg.current!.close()} disabled={busy}>{t.cancel}</button><button className="go" onClick={lock} disabled={busy}>{busy ? t.saving : t.lockYes}</button></div></dialog>
   </main>;
 }
 
@@ -122,9 +171,11 @@ export function useCountdown(to: number | null) {
   useEffect(() => { if (to === null) return set(null); const f = () => set(Math.max(0, Math.ceil((to - Date.now()) / 1000))); f(); const k = setInterval(f, 500); return () => clearInterval(k); }, [to]);
   return s;
 }
+const RING = 2 * Math.PI * 80;
 export function Waiting({ at, late, round, commitment }: { at: number; late: boolean; round: number; commitment: string }) {
-  const { t } = useApp(), s = useCountdown(at);
-  return <section className="waiting" role="status"><h2>{t.waiting}</h2><p className="big">{s ? t.waitSec(s) : t.waitNow}</p>{late && <p>{t.beaconRetry}</p>}<p className="proof">{t.keepProof}<br />{t.fRound} {round}<br />{t.fCommit} {commitment}</p></section>;
+  const { t } = useApp(), s = useCountdown(at), full = useRef(0); full.current = Math.max(full.current, s ?? 0);
+  return <section className="waiting"><h2>{t.waiting}</h2><div className="ring" role="timer" aria-label={s ? t.waitSec(s) : t.waitNow}><svg viewBox="0 0 176 176" aria-hidden="true"><circle cx="88" cy="88" r="80" /><circle cx="88" cy="88" r="80" strokeDasharray={RING} strokeDashoffset={full.current ? RING * (1 - (s ?? 0) / full.current) : 0} /></svg><span aria-hidden="true">{s || '…'}</span></div>
+    <p role="status">{late ? t.beaconRetry : s ? '' : t.waitNow}</p><div className="proof"><p>{t.keepProof}</p><p>{t.fRound} {round}</p><p>{t.fCommit} {commitment}</p></div></section>;
 }
 // 等到輪次時間後重新讀取，直到結果出現
 export function usePoll(at: number | null, load: () => Promise<unknown>) {
@@ -202,16 +253,16 @@ function LockedView({ c, set }: { c: OwnerCampaign; set: (c: OwnerCampaign) => v
   }
   const exports = <><button className="btn" onClick={() => copy(winnersText(c.title, final))}>{t.copy}</button><button className="btn" onClick={() => download('winners.csv', toCsv([[t.forPrize, t.winner, t.email, t.code, ...c.page.fields.map(f => f.label)], ...final.flatMap(p => p.winners.map((w, j) => { const x = find(d => d.contacts[p.hs[j]]); return [p.name, w, x?.email ?? '', x ? showCode(x.code) : '', ...c.page.fields.map((_, i) => x?.answers[i] ?? '')]; }))]), 'text/csv')}>{t.csv}</button><button className="btn" onClick={card}>{t.card}</button></>;
   return <main className="page narrow">
-    <div className="hero small"><h1>{c.title}</h1><p>{t.eligible(c.people)}</p></div>
+    <div className="hero small"><h1>{c.title}</h1><p>{t.joined(c.people)}</p></div>
+    <Share slug={c.slug} site={c.site} />
     {pending && <Waiting at={pending.roundAt} late={late} round={pending.round} commitment={pending.commitment} />}
-    {!pending && c.draws.length > 1 && <section className="card final"><h2>{t.finalTitle}</h2><dl className="winners">{final.map(p => <div key={p.name}><dt>{p.name}</dt><dd>{p.winners.map((w, j) => <span key={p.hs[j]}>{w}</span>)}{!p.hs.length && <span className="mute">-</span>}</dd></div>)}</dl><div className="row">{exports}</div></section>}
-    {c.draws.filter(d => d.result).reverse().map(d => <section className="card" key={d.seq}>
+    {!pending && c.draws.length > 1 && <section className="card final"><h2>{t.finalTitle}</h2><dl className="winners">{final.map(p => <div key={p.name}><dt>{p.name}</dt><dd>{p.winners.map((w, j) => <span className="tk" key={p.hs[j]}><b>{w}</b></span>)}{!p.hs.length && <span className="mute">-</span>}</dd></div>)}</dl><div className="row">{exports}</div></section>}
+    {c.draws.filter(d => d.result).reverse().map(d => <section className="card draw" key={d.seq}>
       <h2>{c.draws.length > 1 ? t.nth(d.seq) : t.results}</h2>{d.spec.reason && <p className="mute">{t.reasonShown}: {d.spec.reason}</p>}
-      <dl className="winners">{list(d).map((p, i) => <div key={i}><dt>{p.name}</dt><dd>{p.winners.map((w, j) => <span key={j} className={p.by[j] ? 'out' : ''}>{p.by[j] ? <s>{w}</s> : w}{p.by[j] && <small>{t.replacedBy(p.by[j]!)}</small>}{wait.has(wonKey(p.name, p.hs[j])) && <small>{t.replacing}</small>}{d.contacts[p.hs[j]] && <small>{d.contacts[p.hs[j]].email}<br />{showCode(d.contacts[p.hs[j]].code)}</small>}{!p.by[j] && !pending && !c.purged && <button type="button" className="link" aria-label={`${t.swap} ${w}`} onClick={() => swap(p.name, p.hs[j])}>{t.swap}</button>}</span>)}{p.winners.length < p.qty && <span className="mute">{t.short(p.qty - p.winners.length)}</span>}</dd></div>)}</dl>
-      <div className="row">{d === last && <button className="btn" onClick={() => play(c)}>{t.play}</button>}{c.draws.length === 1 && exports}</div>{d === last && <PlayPicker />}
+      <dl className="winners">{list(d).map((p, i) => <div key={i}><dt>{p.name}</dt><dd>{p.winners.map((w, j) => <span key={j} className={p.by[j] ? 'out' : ''}><span className={'tk' + (p.by[j] ? ' off' : '')}><b>{p.by[j] ? <s>{w}</s> : w}</b></span>{p.by[j] && <small>{t.replacedBy(p.by[j]!)}</small>}{wait.has(wonKey(p.name, p.hs[j])) && <small>{t.replacing}</small>}{d.contacts[p.hs[j]] && <small>{d.contacts[p.hs[j]].email}<br />{showCode(d.contacts[p.hs[j]].code)}</small>}{!p.by[j] && !pending && !c.purged && <button type="button" className="link" aria-label={`${t.swap} ${w}`} onClick={() => swap(p.name, p.hs[j])}>{t.swap}</button>}</span>)}{p.winners.length < p.qty && <span className="mute">{t.short(p.qty - p.winners.length)}</span>}</dd></div>)}</dl>
+      <div className="row">{d === last && <button className="btn" onClick={() => play(c)}>{t.play}</button>}{c.draws.length === 1 && exports}</div>{d === last && <PlayPicker names={Object.values(d.names).filter(Boolean)} />}
     </section>)}
     {!pending && !c.purged && <Winners key={c.draws.length} c={c} url={url} post={t.postText(c.title, final.map(p => `${p.name}：${p.hs.map(masked).join('、') || '-'}`), url, c.organizer)} list={final.flatMap(p => p.hs.map((h, j) => ({ prize: p.name, h, name: p.winners[j], contact: find(d => d.contacts[h]) }))).filter(w => find(d => d.names[w.h] || undefined))} />}
-    <Share slug={c.slug} site={c.site} />
     {c.purged && <section className="card"><h2>{t.purgedTitle}</h2><p>{t.purgedBody}</p></section>}
     {!c.purged && !pending && forms.length > 0 && <Signups id={c.id} list={forms} fields={c.page.fields.map(f => f.label)} reload={async () => { set(await call<OwnerCampaign>(`/api/campaigns/${c.id}`)); await reload(); }} locked />}
     {!pending && (c.page.contact || forms.length > 0) && <Stats id={c.id} links={c.page.links} />}

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { dict, isLocale } from '@/lib/i18n';
+import { pageMeta } from '@/lib/seo';
 type P = { params: Promise<{ locale: string }> };
-export async function generateMetadata({ params }: P): Promise<Metadata> { const { locale } = await params; return isLocale(locale) ? { title: dict(locale).privacy } : {}; }
+export async function generateMetadata({ params }: P): Promise<Metadata> { const { locale } = await params; return isLocale(locale) ? pageMeta(locale, '/privacy', dict(locale).privacy, dict(locale).privacyDesc) : {}; }
 export default async function Page({ params }: P) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();

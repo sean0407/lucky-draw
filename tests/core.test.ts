@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Editor } from '@/components/Editor';
+import { ListPanel } from '@/components/Editor';
 import { Providers } from '@/components/ui';
 import { dict } from '@/lib/i18n';
 import { parseEntries, parseTime } from '@/lib/parse';
@@ -261,6 +261,6 @@ describe('語言與平台', () => {
 });
 
 it('沒有設定 YouTube 金鑰時，不顯示不能用的匯入欄位', () => {
-  const html = (youtube: boolean) => renderToStaticMarkup(h(Providers, { locale: 'zh-TW', user: '', accounts: true, youtube, children: h(Editor, { d: EMPTY, set: () => {}, stats: { entries: [], filtered: { people: [], out: [] }, slots: 1 } as any }) }));
+  const html = (youtube: boolean) => renderToStaticMarkup(h(Providers, { locale: 'zh-TW', user: '', accounts: true, youtube, children: h(ListPanel, { d: EMPTY, set: () => {}, stats: { entries: [], filtered: { people: [], out: [], counts: {} }, slots: 1 } as any }) }));
   expect(html(true)).toContain('YouTube 影片網址'); expect(html(false)).not.toContain('YouTube 影片網址'); expect(html(false)).toContain('匯入 CSV');
 });

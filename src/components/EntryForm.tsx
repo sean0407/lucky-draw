@@ -54,15 +54,14 @@ export function EntryForm({ p }: { p: EntryPage }) {
     finally { setBusy(false); }
   }
   const result = <Link className="btn" href={`/${locale}/v/${p.slug}`}>{t.toResult}</Link>;
-  return <main className="page entry" style={themeVars(p.brand.color) as CSSProperties}>
-    {p.brand.logo > 0 && <img className="brandmark" src={`/api/v/${p.slug}/logo?r=${p.brand.logo}`} alt={p.organizer} />}
-    {p.image && <img src={`/api/e/${p.slug}/image?r=${p.rev}`} alt="" />}
-    <div className="hero small"><h1>{p.title}</h1><p>{t.hostedBy(p.organizer)}</p></div>
+  return <main className="page entry plain" style={themeVars(p.brand.color) as CSSProperties}>
     {ready && code ? <section className="ticket" role="status"><h2>{t.signedUp}</h2><p className="code">{showCode(code)}</p><p>{t.codeHint}</p><div className="row"><button className="btn" onClick={() => copy(showCode(code))}>{t.copyCode}</button>{result}{!closed && <button className="btn" onClick={() => setCode({ code: '', rev: 0 })}>{t.nextEntry}</button>}</div>{rev !== p.rev && !closed && <p>{t.pageUpdated}</p>}</section>
       : closed && <section className="card"><h2>{t.closedTitle}</h2><p>{t.closedHint}</p><div className="row">{result}</div></section>}
     {ready && code && !closed && p.page.invite > 0 && share && <Invite url={`/${locale}/e/${p.slug}?r=${share}&s=invite`} max={p.page.invite} title={p.title} />}
     {ready && code && p.page.links.length > 0 && <section className="golinks"><h2>{t.visitTitle(p.organizer)}</h2><div>{p.page.links.map(l => <a key={l.id} className="btn" href={l.url} target="_blank" rel="noopener noreferrer" onClick={() => hit(p.slug, 'click', l.id)}>{l.label}</a>)}</div></section>}
-    {p.page.intro && <p className="pre">{p.page.intro}</p>}
+    <div className="pg"><div className="cover">{p.brand.logo > 0 && <img className="brandmark" src={`/api/v/${p.slug}/logo?r=${p.brand.logo}`} alt={p.organizer} />}<h1>{p.title}</h1><p>{t.hostedBy(p.organizer)}</p></div>
+    {p.image && <img src={`/api/e/${p.slug}/image?r=${p.rev}`} alt="" />}
+    <div className="pg-in">{p.page.intro && <p className="pre">{p.page.intro}</p>}
     <dl className="facts"><div><dt>{t.prizes}</dt><dd>{p.prizes.map(x => <span key={x.name}>{t.prizeLine(x.name, x.qty)}</span>)}</dd></div>{p.closesAt && <div><dt>{t.closesAt}</dt><dd><Time at={p.closesAt} /></dd></div>}{p.page.invite > 0 && <div><dt>{t.inviteRule}</dt><dd>{t.inviteMax(p.page.invite)}</dd></div>}</dl>
     {!closed && !(ready && code) && <form onSubmit={go} onFocus={() => { proof.start().catch(() => {}); }} className="signup"><h2>{t.signupTitle}</h2>
       <div className="field"><label htmlFor="n">{t.yourName}</label><input id="n" name="name" type="text" autoComplete="name" required maxLength={60} aria-describedby="n-hint" /><small id="n-hint">{t.yourNameHint}</small></div>
@@ -74,7 +73,7 @@ export function EntryForm({ p }: { p: EntryPage }) {
       <p className="warn" role="alert">{err} {stale && <button type="button" className="link" onClick={() => location.reload()}>{t.reload}</button>}</p>
       <button className="go" disabled={busy || !ready}>{busy ? t.sending : t.signupGo}</button>
     </form>}
-    {(closed || (ready && code)) && <Terms p={p} />}
+    {(closed || (ready && code)) && <Terms p={p} />}</div></div>
   </main>;
 }
 function Terms({ p }: { p: EntryPage }) {

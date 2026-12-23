@@ -10,6 +10,6 @@ const mix = (c: string, to: string, k: number) => { const a = rgb(c), b = rgb(to
 function until(c: string, to: string, against: string, min: number) { for (let k = 0; k <= 1; k += 0.04) { const x = mix(c, to, k); if (contrast(x, against) >= min) return x; } return to; }
 export function theme(color: string) {
   const stage = until(color, '#000000', '#ffffff', 5.5);
-  return { fill: until(color, '#000000', '#ffffff', 4.6), textLight: until(color, '#000000', '#ffffff', 4.6), textDark: until(color, '#ffffff', '#1e191b', 4.6), stage, deep: mix(stage, '#000000', 0.42) };
+  return { fill: until(color, '#000000', '#ffffff', 4.6), textLight: until(color, '#000000', '#ffffff', 4.6), textDark: until(color, '#ffffff', '#35282c', 4.6), stage, deep: mix(stage, '#000000', 0.42) };
 }
 export const themeVars = (color: string | null): Record<string, string> | undefined => { if (!isColor(color)) return undefined; const t = theme(color); return { '--red': t.fill, '--redtext': `light-dark(${t.textLight},${t.textDark})`, '--stage': t.stage, '--deep': t.deep }; };

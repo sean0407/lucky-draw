@@ -18,5 +18,6 @@ export function Stats({ id, links }: { id: string; links: { id: string; label: s
       <table><thead><tr><th>{t.statSource}</th><th>{t.statViews}</th><th>{t.statSignups}</th></tr></thead><tbody>{sources.map(x => <tr key={x.k}><td>{t.sourceNames[x.k] ?? x.k}</td><td>{n(x.v)}</td><td>{n(x.s)}</td></tr>)}</tbody></table>
       {links.length > 0 && <table><thead><tr><th>{t.linksTitle}</th><th>{t.statClicks}</th></tr></thead><tbody>{links.map(l => <tr key={l.id}><td>{l.label}</td><td>{n(sum(r => r.kind === 'click' && r.key === l.id))}</td></tr>)}</tbody></table>}
       <p className="mute">{t.statsHint}</p></div>}
+    <small>{t.sourceTip}</small>
   </details>;
 }
