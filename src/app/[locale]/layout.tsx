@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import { Noto_Sans_TC } from 'next/font/google';
 import { notFound } from 'next/navigation';
@@ -13,6 +13,7 @@ import '../globals.css';
 
 // 標題用的粗體字。建置時下載並切成小檔，瀏覽器只抓畫面上用到的字，不連外部網站
 const display = Noto_Sans_TC({ weight: '900', preload: false, variable: '--display', display: 'swap' });
+export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#f8d9d6' }, { media: '(prefers-color-scheme: dark)', color: '#1d1114' }] }; // 和 globals.css 的 --ground 相同
 type P = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { locale } = await params;
