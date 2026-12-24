@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { Contact, Handling, OwnerCampaign } from '@/lib/campaigns';
 import { wonKey } from '@/lib/draw';
+import { Step } from './kit';
 import { call, errText, useApp, useCopy } from './ui';
 
 type W = { prize: string; h: string; name: string; contact?: Contact };
@@ -18,7 +19,7 @@ export function Winners({ c, list, url, post }: { c: OwnerCampaign; list: W[]; u
   const text = (w: W) => t.noticeText(w.name, c.title, w.prize, Math.max(1, Math.min(60, Math.floor(+days) || 7)), c.organizer, url, c.page.contact);
   const done = list.filter(w => st[wonKey(w.prize, w.h)] === 'sent').length;
   return <section className="card notify"><h2>{t.notifyTitle}</h2><p>{t.notifyDone(done, list.length)}</p>
-    <div className="field days"><label htmlFor="nd">{t.replyDays}</label><input id="nd" type="number" min={1} max={60} value={days} onChange={e => setDays(e.target.value)} /></div>
+    <div className="row days"><b>{t.replyDays}</b><Step id="nd" value={days} set={setDays} max={60} label={t.replyDays} /></div>
     <ul>{list.map(w => { const k = wonKey(w.prize, w.h); return <li key={k}><div className="grow"><b>{w.name}</b><span className="mute">{w.prize}</span></div><div className="row"><button type="button" className="btn" aria-label={`${t.noticeCopy} ${w.name}`} onClick={() => copy(text(w))}>{t.noticeCopy}</button>{w.contact && <a className="btn" aria-label={`${t.noticeMail} ${w.name}`} href={`mailto:${encodeURIComponent(w.contact.email)}?subject=${encodeURIComponent(t.noticeSubject(c.title))}&body=${encodeURIComponent(text(w))}`}>{t.noticeMail}</a>}<select aria-label={`${t.handlingLabel} ${w.name}`} value={st[k] ?? ''} disabled={saving !== ''} onChange={e => mark(w, e.target.value as Handling | '')}>{STATES.map(s => <option key={s} value={s}>{t.handling[s]}</option>)}</select></div></li>; })}</ul>
     <h3>{t.postTitle}</h3><p className="pre post">{post}</p><button type="button" className="btn" onClick={() => copy(post)}>{t.postCopy}</button>
     <details className="fold"><summary>{t.taxTitle}</summary><p>{t.taxBody}</p></details>

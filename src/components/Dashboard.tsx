@@ -7,6 +7,7 @@ import { EMPTY, prizesOf, rulesOf } from '@/lib/draft';
 import { useRouter } from 'next/navigation';
 import { BrandSettings } from './BrandSettings';
 import type { Brand } from '@/lib/color';
+import { Busy } from './kit';
 import { call, Day, errText, useApp } from './ui';
 
 export function Dashboard({ email, rows, brand }: { email: string; rows: CampaignRow[]; brand: Brand }) {
@@ -24,7 +25,7 @@ export function Dashboard({ email, rows, brand }: { email: string; rows: Campaig
   }
   return <main className="page narrow">
     <div className="hero small split"><h1>{t.mine}</h1><button className="go" onClick={create} disabled={busy}>{t.newCampaign}</button></div>
-    {rows.length ? <ul className="camps">{rows.map(r => <li key={r.id}><Link href={`/${locale}/campaigns/${r.id}`}><b>{r.title}</b><span className="mute">{r.purged ? t.purgedShort : t.status[r.status]}, {r.status === 'locked' ? t.eligible(r.people) : t.entryCount(r.people)}</span></Link><span className="mute"><Day at={r.createdAt} /></span></li>)}</ul>
+    {rows.length ? <ul className="camps">{rows.map(r => <li key={r.id}><Link href={`/${locale}/campaigns/${r.id}`}><b>{r.title}<Busy /></b><span className="mute">{r.status === 'locked' ? t.joined(r.people) : t.entryCount(r.people)} · <Day at={r.createdAt} /></span></Link><span className={'state' + (r.open || (r.status === 'locked' && !r.purged) ? ' on' : '')}>{r.purged ? t.purgedShort : r.open ? t.status.open : t.status[r.status]}</span></li>)}</ul>
       : <div className="empty"><p>{t.noCampaigns}</p></div>}
     <BrandSettings initial={brand} />
     <section className="account"><p>{t.signedInAs} <b>{email}</b></p><button className="btn" onClick={out}>{t.logout}</button> <button className="btn quiet" onClick={() => { setTyped(''); setErr(''); dlg.current!.showModal(); }}>{t.accountDelete}</button></section>

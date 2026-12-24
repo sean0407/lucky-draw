@@ -63,11 +63,11 @@ export async function owned(id: string, ws: string, sql: postgres.Sql = db(), lo
   return c;
 }
 
-export type CampaignRow = { id: string; title: string; status: 'draft' | 'locked'; people: number; createdAt: string; purged: boolean };
+export type CampaignRow = { id: string; title: string; status: 'draft' | 'locked'; people: number; createdAt: string; purged: boolean; open: boolean };
 export async function listCampaigns(ws: string): Promise<CampaignRow[]> {
-  const rows = await db()`select id, title, status, created_at, purged_at, case when status = 'locked' then (select count(*) from participants p where p.campaign_id = c.id) else (select count(*) from entries e where e.campaign_id = c.id) + (select count(*) from signups s where s.campaign_id = c.id) end::int as people
+  const rows = await db()`select id, title, status, created_at, purged_at, status = 'draft' and page_open and coalesce(closes_at > now(), false) as open, case when status = 'locked' then (select count(*) from participants p where p.campaign_id = c.id) else (select count(*) from entries e where e.campaign_id = c.id) + (select count(*) from signups s where s.campaign_id = c.id) end::int as people
     from campaigns c where workspace_id = ${ws} order by created_at desc limit 200`;
-  return rows.map(r => ({ id: r.id, title: r.title, status: r.status, people: r.people, createdAt: new Date(r.created_at).toISOString(), purged: Boolean(r.purged_at) }));
+  return rows.map(r => ({ id: r.id, title: r.title, status: r.status, people: r.people, createdAt: new Date(r.created_at).toISOString(), purged: Boolean(r.purged_at), open: r.open }));
 }
 
 const toEntry = (r: Row): Entry => ({ source: r.source, id: r.ext_id, name: r.name, text: r.body, time: r.at ? new Date(r.at).toISOString() : null, tags: r.tags, batch: r.batch });

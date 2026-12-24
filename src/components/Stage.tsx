@@ -3,15 +3,16 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { NO_BRAND, themeVars, type Brand } from '@/lib/color';
 import { KEYS } from '@/lib/localdata';
 import { Confetti, isPlay, PLAYS, Reel, Scratch, Slot, Wheel, type Play } from './plays';
+import { Art } from './kit';
 import { useApp, useStored } from './ui';
 
 export type Show = { title: string; note: ReactNode; prizes: { name: string; qty: number; winners: string[] }[]; pool: string[]; play: Play; brand?: Brand; logo?: string };
 function usePlay() { const [p, set] = useStored<Play>(KEYS.play, 'reel'); return [isPlay(p) ? p : 'reel', set] as const; }
 // 開獎當下讀最新的選擇：選單可能在別的元件裡
 export const playNow = (): Play => { try { const p = JSON.parse(localStorage.getItem(KEYS.play) ?? 'null'); return isPlay(p) ? p : 'reel'; } catch { return 'reel'; } };
-export function PlayPicker() {
+export function PlayPicker({ names }: { names: string[] }) {
   const { t } = useApp(), [value, set] = usePlay();
-  return <fieldset className="plays"><legend>{t.playTitle}</legend><div className="seg">{PLAYS.map(p => <button type="button" key={p} aria-pressed={value === p} onClick={() => set(p)}>{t.plays[p]}</button>)}</div></fieldset>;
+  return <div className="plays" role="group" aria-label={t.playTitle}>{PLAYS.map(p => <button type="button" key={p} aria-pressed={value === p} onClick={() => set(p)}><Art play={p} names={names} />{t.plays[p]}</button>)}</div>;
 }
 
 // 全螢幕開獎舞台：可直接投影。動畫只負責呈現，結果在進場前就已算好。

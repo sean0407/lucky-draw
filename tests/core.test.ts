@@ -1,18 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Editor } from '@/components/Editor';
+import { ListPanel } from '@/components/Editor';
+import { hasBlank, NO_PICK, readTerms, termsText } from '@/lib/terms';
 import { Providers } from '@/components/ui';
-import { dict } from '@/lib/i18n';
+import { dict, LOCALES } from '@/lib/i18n';
 import { parseEntries, parseTime } from '@/lib/parse';
 import { applyRules, maskName } from '@/lib/filter';
 import { canonical, commitment, listHash, pick, runDraw, stream, type DrawSpec } from '@/lib/draw';
 import { futureRound, randomnessOf, roundAt, roundTime, verifyBeacon } from '@/lib/drand';
-import { dropOld, EMPTY, withBatch } from '@/lib/draft';
+import { dropOld, EMPTY, maxQty, withBatch } from '@/lib/draft';
 import { CARD, layout, wrap } from '@/lib/card';
 import { activeWinners, replacedIn, validReplace, waitingIn, wonKey } from '@/lib/draw';
-import { tidy, wipe } from '@/lib/localdata';
+import { onWipe, save, saveRecover, stamp, tidy, wipe } from '@/lib/localdata';
 import { fetchComments, parseVideoId } from '@/lib/youtube';
 import { cleanCampaign, cleanPrizes, cleanReason } from '@/lib/validate';
 import { sameSite } from '@/lib/http';
@@ -216,6 +217,23 @@ describe('這台裝置上的資料', () => {
     tidy(s, now); expect([...s.m.keys()].sort()).toEqual(['ld-draft-v2', 'ld-entry-abc', 'ld-hist-v2', 'ld-recover-b', 'other']); expect([...s.m.values()].join()).not.toMatch(/過期觀眾|舊/); expect(s.m.get('ld-hist-v2')).toContain('新');
     wipe(s); expect([...s.m.keys()].sort()).toEqual(['ld-entry-abc', 'ld-out', 'other']); expect(s.m.get('ld-out')).toMatch(/^[\w-]{36}$/); // 標記只是亂碼，沒有名單
   });
+  it('登出後，手上還有舊資料的分頁不能再存；遲到的通知不會刪掉登出後新存的，也不會讓新頁面再載入一次', () => {
+    const s = box({}), hear: Record<string, (e: any) => void> = {}, late = () => hear.storage({ key: 'ld-out', newValue: 'x' });
+    vi.stubGlobal('localStorage', s); vi.stubGlobal('addEventListener', (k: string, f: any) => { hear[k] = f; }); vi.stubGlobal('removeEventListener', () => {});
+    try {
+      const old = stamp(), reload = vi.fn(); onWipe(reload, old);
+      expect(save('ld-draft-v2', '舊名單', old)).toBe(true); wipe();
+      expect(save('ld-hist-v2', '舊得獎者', old)).toBe(false); expect(saveRecover('a', EMPTY, old)).toBe(false); // 通知還沒到也擋得住
+      s.setItem('ld-draft-v2', '舊名單'); s.setItem('ld-hist-v2', '登出後新存的'); late(); // 模擬標記還沒同步時寫進去的
+      expect(s.getItem('ld-draft-v2')).toBeNull(); expect(s.getItem('ld-hist-v2')).toBe('登出後新存的'); expect(reload).toHaveBeenCalledTimes(1);
+      const fresh = vi.fn(); onWipe(fresh); late(); hear.pageshow({ persisted: true }); expect(fresh).not.toHaveBeenCalled();
+      const missed = vi.fn(); onWipe(missed, old); expect(missed).toHaveBeenCalledTimes(1); // 登記之前就登出過
+      // 沒有人在聽通知（畫面已離開）也會自己收回；放很久才醒來的分頁，不刪登出後重新貼的同一份名單
+      vi.useFakeTimers(); const m = stamp(); save('ld-recover-b', '舊備份', m); s.setItem('ld-out', 'next'); vi.advanceTimersByTime(600); expect(s.getItem('ld-recover-b')).toBeNull();
+      hear.storage = () => {}; const n = stamp(), again = vi.fn(); onWipe(again, n); save('ld-draft-v2', '甲乙', n); vi.setSystemTime(Date.now() + 60000); s.setItem('ld-out', 'later'); s.setItem('ld-draft-v2', '甲乙');
+      hear.pageshow({ persisted: true }); expect(again).toHaveBeenCalledTimes(1); expect(s.getItem('ld-draft-v2')).toBe('甲乙');
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
 });
 
 describe('得獎圖片排版', () => {
@@ -261,6 +279,22 @@ describe('語言與平台', () => {
 });
 
 it('沒有設定 YouTube 金鑰時，不顯示不能用的匯入欄位', () => {
-  const html = (youtube: boolean) => renderToStaticMarkup(h(Providers, { locale: 'zh-TW', user: '', accounts: true, youtube, children: h(Editor, { d: EMPTY, set: () => {}, stats: { entries: [], filtered: { people: [], out: [] }, slots: 1 } as any }) }));
+  const html = (youtube: boolean) => renderToStaticMarkup(h(Providers, { locale: 'zh-TW', user: '', accounts: true, youtube, children: h(ListPanel, { d: EMPTY, set: () => {}, stats: { entries: [], filtered: { people: [], out: [], counts: {} }, slots: 1 } as any }) }));
   expect(html(true)).toContain('YouTube 影片網址'); expect(html(false)).not.toContain('YouTube 影片網址'); expect(html(false)).toContain('匯入 CSV');
+});
+
+describe('活動辦法用選的', () => {
+  it('選項和文字可以互相還原，沒選完看得出有空白', () => {
+    for (const l of LOCALES) {
+      const o = dict(l).termsPick, pick = { age: o.age[1], region: o.region[0], tax: o.tax[1], days: '14' }, s = termsText(pick, 3, l);
+      expect(readTerms(s, 3)).toEqual({ pick, locale: l }); expect(hasBlank(s)).toBe(false); expect(hasBlank(termsText(NO_PICK, 0, l))).toBe(true); expect(readTerms(s + ' 自己加的', 3)).toBeNull();
+    }
+    expect(hasBlank('參加資格：（請填寫，例如年齡）')).toBe(true); // 以前的範本留下的空白也擋得到
+  });
+});
+
+it('名額按鈕不會加到存不進去的數字：全部獎項合計最多 500，也不超過人數', () => {
+  const d = (...q: string[]) => ({ prizes: q.map(qty => ({ name: '', qty })), uniqueWinners: true });
+  expect(maxQty(d('500'), 0, 2000)).toBe(500); expect(maxQty(d('300', '1'), 1, 2000)).toBe(200); expect(maxQty(d('300', '1'), 1, 0)).toBe(200);
+  expect(maxQty(d('2', '1'), 1, 5)).toBe(3); expect(maxQty({ ...d('2', '1'), uniqueWinners: false }, 1, 5)).toBe(5); expect(maxQty(d('9', '1'), 1, 5)).toBe(1);
 });
