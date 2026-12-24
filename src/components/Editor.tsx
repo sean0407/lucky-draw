@@ -7,7 +7,7 @@ import { norm, parseEntries, splitList, tagsIn } from '@/lib/parse';
 import type { YtComment } from '@/lib/youtube';
 import { DiscordImport } from './Discord';
 import { Line, goTo, Step, Sw, useNarrow } from './kit';
-import { call, errText, useApp } from './ui';
+import { call, errText, useApp, useMounted } from './ui';
 
 export function useDraftStats(d: Draft, extra?: Entry[]) {
   const x = useDeferredValue(d), { raw, batches } = x;
@@ -75,12 +75,13 @@ export function ListPanel({ d, set, stats, before, taken = 0 }: { d: Draft; set:
     else if (solo.length) addBatch({ id: bid(), label: v, source: 'paste', entries: solo });
     setOne('');
   }
+  const live = useMounted(); // 網頁程式載入完才能輸入，太早貼上的名單會被載入動作清空
   const { filtered: f } = stats, has = d.raw.trim() !== '' || d.batches.length > 0, open = typing || !has, n = f.counts;
   const text = (k: 'hosts' | 'block' | 'keywords', label: string, ph: string, hint?: string) => <div className="field"><label htmlFor={k}>{label}</label><input id={k} type="text" value={d[k]} placeholder={ph} onChange={e => patch({ [k]: e.target.value })} />{hint && <small>{hint}</small>}</div>;
   const clear = () => { const old = { raw: d.raw, batches: d.batches }; patch({ raw: '', batches: [] }); setTyping(false); toast(t.cleared, { label: t.undo, run: () => patch(old) }); };
 
   return <section className="stack" aria-label={t.list} ref={panel}>
-    {open && <><textarea id="raw" ref={raw} value={d.raw} placeholder={t.listPh} aria-label={t.listLabel} spellCheck={false}
+    {open && <><textarea id="raw" ref={raw} readOnly={!live} value={d.raw} placeholder={t.listPh} aria-label={t.listLabel} spellCheck={false}
       onPaste={() => { pasted.current = !d.raw.trim(); }}
       onChange={e => { const v = e.target.value, cut = pasted.current && parseEntries(v).length > 1; pasted.current = false; setTyping(!cut); patch({ raw: v }); if (cut) setTimeout(() => panel.current?.querySelector<HTMLElement>('[data-tk]')?.focus({ preventScroll: true })); }} /></>}
     <div className="row">

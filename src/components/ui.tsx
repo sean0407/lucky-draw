@@ -1,5 +1,5 @@
 'use client';
-import { tidy } from '@/lib/localdata';
+import { closed, ENTRY, tidy } from '@/lib/localdata';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dict, type Locale } from '@/lib/i18n';
 
@@ -39,7 +39,7 @@ export const toCsv = (rows: string[][]) => '\uFEFF' + rows.map(r => r.map(s => '
 export function useStored<T>(key: string, initial: T) {
   const [v, set] = useState<T>(initial), [ready, setReady] = useState(false);
   useEffect(() => { try { const s = localStorage.getItem(key); if (s) set(JSON.parse(s)); } catch {} setReady(true); }, [key]);
-  useEffect(() => { if (ready) try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }, [key, v, ready]);
+  useEffect(() => { if (ready && !(closed() && !key.startsWith(ENTRY))) try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }, [key, v, ready]);
   return [v, set, ready] as const;
 }
 // 用看的人的當地時間。在台灣看中文頁不用再標時區；sec 給要核對先後順序的時間用

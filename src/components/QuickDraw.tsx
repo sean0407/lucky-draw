@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dropOld, EMPTY, entriesOf, importMeta, prizesOf, rulesOf, type Draft } from '@/lib/draft';
-import { onWipe, KEYS, recent } from '@/lib/localdata';
+import { closed, onWipe, KEYS, recent } from '@/lib/localdata';
 import { applyRules } from '@/lib/filter';
 import { pick } from '@/lib/draw';
 import { cleanPrizes, InvalidInput } from '@/lib/validate';
@@ -42,6 +42,7 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
   const [ask, setAsk] = useState<Draft | null>(null), dlg = useRef<HTMLDialogElement>(null);
   // 開放報名時不帶貼上的名單和排除的人，免得試抽用的名字混進正式活動，或傳到別人的帳號
   function start() {
+    if (closed()) return;
     const x = mode === 'open' || !entriesOf(d).length ? { ...EMPTY, title: d.title, organizer: d.organizer, prizes: d.prizes, uniqueWinners: d.uniqueWinners } : d;
     if (user) return create(x);
     const p: Pending = { id: crypto.randomUUID(), at: Date.now(), d: x };
