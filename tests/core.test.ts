@@ -228,7 +228,11 @@ describe('這台裝置上的資料', () => {
       expect(s.getItem('ld-draft-v2')).toBeNull(); expect(s.getItem('ld-hist-v2')).toBe('登出後新存的'); expect(reload).toHaveBeenCalledTimes(1);
       const fresh = vi.fn(); onWipe(fresh); late(); hear.pageshow({ persisted: true }); expect(fresh).not.toHaveBeenCalled();
       const missed = vi.fn(); onWipe(missed, old); expect(missed).toHaveBeenCalledTimes(1); // 登記之前就登出過
-    } finally { vi.unstubAllGlobals(); }
+      // 沒有人在聽通知（畫面已離開）也會自己收回；放很久才醒來的分頁，不刪登出後重新貼的同一份名單
+      vi.useFakeTimers(); const m = stamp(); save('ld-recover-b', '舊備份', m); s.setItem('ld-out', 'next'); vi.advanceTimersByTime(600); expect(s.getItem('ld-recover-b')).toBeNull();
+      hear.storage = () => {}; const n = stamp(), again = vi.fn(); onWipe(again, n); save('ld-draft-v2', '甲乙', n); vi.setSystemTime(Date.now() + 60000); s.setItem('ld-out', 'later'); s.setItem('ld-draft-v2', '甲乙');
+      hear.pageshow({ persisted: true }); expect(again).toHaveBeenCalledTimes(1); expect(s.getItem('ld-draft-v2')).toBe('甲乙');
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
   });
 });
 

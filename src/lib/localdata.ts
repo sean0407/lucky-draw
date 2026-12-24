@@ -11,13 +11,19 @@ const read = (s: Box, k: string) => { try { return JSON.parse(s.getItem(k) ?? 'n
 // 每次登出都會換一個標記。畫面記住讀資料時的標記，存之前再比對：不同就表示中間登出過，手上的是舊資料，不能存回去
 export const OUT = 'ld-out';
 export const stamp = (s?: Pick<Storage, 'getItem'>) => { try { return (s ?? localStorage).getItem(OUT) ?? ''; } catch { return ''; } };
-// 別的分頁剛登出時，瀏覽器要過幾毫秒才同步標記。記下這個分頁寫過什麼，收到通知時只收回自己寫的，不碰登出後別人新存的
-const mine = new Map<string, string>();
-export function save(key: string, value: string, mark: string): boolean {
-  try { if (stamp() !== mark) return false; localStorage.setItem(key, value); mine.set(key, value); return true; } catch { return false; }
+// 別的分頁剛登出時，瀏覽器要過幾毫秒才同步標記，這時寫進去的要收回：半秒後自己再比對一次，畫面已經離開也有效
+// 只收回幾秒內自己寫的，登出後新存的名單就算內容一樣也不會被刪
+const mine = new Map<string, { value: string; mark: string; at: number }>();
+function retract() {
+  for (const [k, w] of mine) {
+    const fresh = Date.now() - w.at < 5000;
+    if (stamp() !== w.mark) { try { if (fresh && localStorage.getItem(k) === w.value) localStorage.removeItem(k); } catch {} mine.delete(k); }
+    else if (!fresh) mine.delete(k);
+  }
 }
-
-export type Recover = { at: number; d: Draft };
+export function save(key: string, value: string, mark: string): boolean {
+  try { if (stamp() !== mark) return false; localStorage.setItem(key, value); mine.set(key, { value, mark, at: Date.now() }); setTimeout(retract, 500); return true; } catch { return false; }
+}
 export const saveRecover = (id: string, d: Draft, mark: string) => save(KEYS.recover + id, JSON.stringify({ at: Date.now(), d }), mark);
 export function readRecover(id: string, s: Box = localStorage): Draft | null { return read(s, KEYS.recover + id)?.d ?? null; }
 export function dropRecover(id: string, s: Box = localStorage) { try { s.removeItem(KEYS.recover + id); } catch {} }
@@ -43,8 +49,7 @@ export function wipe(s: Box = localStorage) { try { for (const k of keys(s)) if 
 export function onWipe(f: () => void, mark = stamp()) {
   const check = () => {
     if (stamp() === mark) return;
-    try { for (const [k, v] of mine) if (localStorage.getItem(k) === v) localStorage.removeItem(k); } catch {}
-    mine.clear(); f();
+    retract(); f();
   };
   const h = (e: StorageEvent) => { if (e.key === OUT || e.key === null) check(); }, back = (e: PageTransitionEvent) => { if (e.persisted) check(); };
   addEventListener('storage', h); addEventListener('pageshow', back); check();

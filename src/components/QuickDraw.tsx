@@ -48,7 +48,7 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
     if (user) return create(x);
     const p: Pending = { id: crypto.randomUUID(), at: Date.now(), d: x };
     // 存不下就留在原頁，不能讓名單在登入途中不見
-    if (!save(PENDING, JSON.stringify(p), mark.current) || readPending()?.id !== p.id) { dropPending(); return toast(t.pendingFail); }
+    if (!save(PENDING, JSON.stringify(p), mark.current)) return toast(t.pendingFail); // 不清掉原有的：可能是別的分頁正要登入用的
     location.assign(`/${locale}/login?next=${encodeURIComponent(`/${locale}?create=${p.id}`)}`);
   }
   async function create(x: Draft) {
