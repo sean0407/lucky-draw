@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -13,7 +13,7 @@ import { futureRound, randomnessOf, roundAt, roundTime, verifyBeacon } from '@/l
 import { dropOld, EMPTY, maxQty, withBatch } from '@/lib/draft';
 import { CARD, layout, wrap } from '@/lib/card';
 import { activeWinners, replacedIn, validReplace, waitingIn, wonKey } from '@/lib/draw';
-import { tidy, wipe } from '@/lib/localdata';
+import { onWipe, save, saveRecover, stamp, tidy, wipe } from '@/lib/localdata';
 import { fetchComments, parseVideoId } from '@/lib/youtube';
 import { cleanCampaign, cleanPrizes, cleanReason } from '@/lib/validate';
 import { sameSite } from '@/lib/http';
@@ -216,6 +216,19 @@ describe('這台裝置上的資料', () => {
     const s = box({ 'ld-recover-a': { at: now - 8 * D, d: EMPTY }, 'ld-recover-b': { at: now, d: { ...EMPTY, batches: [yt] } }, 'ld-pending': { at: now - 2 * 3600000 }, 'ld-draft-v2': { ...EMPTY, batches: [yt] }, 'ld-hist-v2': [{ at: now - 40 * D, title: '舊' }, { at: now, title: '新' }], 'ld-entry-abc': 'K7', other: 1 });
     tidy(s, now); expect([...s.m.keys()].sort()).toEqual(['ld-draft-v2', 'ld-entry-abc', 'ld-hist-v2', 'ld-recover-b', 'other']); expect([...s.m.values()].join()).not.toMatch(/過期觀眾|舊/); expect(s.m.get('ld-hist-v2')).toContain('新');
     wipe(s); expect([...s.m.keys()].sort()).toEqual(['ld-entry-abc', 'ld-out', 'other']); expect(s.m.get('ld-out')).toMatch(/^[\w-]{36}$/); // 標記只是亂碼，沒有名單
+  });
+  it('登出後，手上還有舊資料的分頁不能再存；遲到的通知不會刪掉登出後新存的，也不會讓新頁面再載入一次', () => {
+    const s = box({}), hear: Record<string, (e: any) => void> = {}, late = () => hear.storage({ key: 'ld-out', newValue: 'x' });
+    vi.stubGlobal('localStorage', s); vi.stubGlobal('addEventListener', (k: string, f: any) => { hear[k] = f; }); vi.stubGlobal('removeEventListener', () => {});
+    try {
+      const old = stamp(), reload = vi.fn(); onWipe(reload, old);
+      expect(save('ld-draft-v2', '舊名單', old)).toBe(true); wipe();
+      expect(save('ld-hist-v2', '舊得獎者', old)).toBe(false); expect(saveRecover('a', EMPTY, old)).toBe(false); // 通知還沒到也擋得住
+      s.setItem('ld-draft-v2', '舊名單'); s.setItem('ld-hist-v2', '登出後新存的'); late(); // 模擬標記還沒同步時寫進去的
+      expect(s.getItem('ld-draft-v2')).toBeNull(); expect(s.getItem('ld-hist-v2')).toBe('登出後新存的'); expect(reload).toHaveBeenCalledTimes(1);
+      const fresh = vi.fn(); onWipe(fresh); late(); hear.pageshow({ persisted: true }); expect(fresh).not.toHaveBeenCalled();
+      const missed = vi.fn(); onWipe(missed, old); expect(missed).toHaveBeenCalledTimes(1); // 登記之前就登出過
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 

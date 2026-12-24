@@ -196,14 +196,6 @@ test('網頁程式還沒載入完就填好 Email，內容不會被清掉', async
   await page.locator('.login form .go').click(); await expect(page.getByText('登入連結已寄到 early@example.test')).toBeVisible(); expect(page.url()).not.toContain('early');
 });
 
-test('網頁程式還沒載入完時不能貼名單，免得貼了又被清空', async ({ page }) => {
-  let go = () => {}; const wait = new Promise<void>(r => (go = r));
-  await page.route('**/_next/static/**/*.js*', async r => { await wait; await r.continue(); });
-  await page.goto('/zh-TW', { waitUntil: 'commit' }); const raw = page.getByLabel('貼上名單'), prize = page.getByLabel('獎項 1 名稱', { exact: true });
-  await expect(raw).not.toBeEditable(); await expect(prize).not.toBeEditable(); go();
-  await raw.fill('甲\n乙'); await prize.fill('耳機'); await expect(page.locator('.bar').getByText('2 人可以抽')).toBeVisible(); await expect(prize).toHaveValue('耳機');
-});
-
 test('儲存途中又改內容，之後的修改仍然會存', async ({ page }) => {
   await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await saved(page);
   let puts = 0; await page.route('**/api/campaigns/*', async r => { if (r.request().method() === 'PUT') { puts++; await new Promise(x => setTimeout(x, 300)); } await r.continue(); });
@@ -272,7 +264,8 @@ test('T10 審查：在別的分頁登出後，首頁不會把名單存回這台�
   const home = await context.newPage(); await home.goto('/zh-TW'); await home.getByLabel('貼上名單').fill('機密甲\n機密乙'); await home.locator('.bar .go').click(); await home.keyboard.press('Escape');
   expect(await home.evaluate(() => JSON.stringify(localStorage))).toContain('機密甲');
   await page.getByRole('button', { name: '登出' }).click(); await expect(page.getByRole('link', { name: '登入' })).toBeVisible();
-  await expect(home.getByLabel('貼上名單')).toHaveValue(''); await home.getByLabel('貼上名單').fill('新的人'); await expect(home.locator('.bar').getByText('1 人可以抽')).toBeVisible();
+  // 重新載入後，樣式還沒套用時測試工具就能填字，真人看不到那個畫面；等程式接手再填
+  await home.waitForFunction(() => document.readyState === 'complete' && !document.querySelector('.cloak')); await expect(home.getByLabel('貼上名單')).toHaveValue(''); await home.getByLabel('貼上名單').fill('新的人'); await expect(home.locator('.bar').getByText('1 人可以抽')).toBeVisible();
   expect(await home.evaluate(() => JSON.stringify(localStorage))).not.toContain('機密');
 });
 
@@ -280,12 +273,25 @@ test('別的分頁登出時，這頁剛按下撕票：重新載入前也不會�
   await page.goto('/zh-TW/login'); await finishLogin(page); await expect(page.getByRole('button', { name: '登出' })).toBeVisible();
   const home = await context.newPage(); await home.goto('/zh-TW'); await home.getByLabel('貼上名單').fill('機密甲\n機密乙'); await expect(home.locator('.bar').getByText('2 人可以抽')).toBeVisible();
   // 收到登出通知的當下就按撕票，並擋住重新載入，讓舊畫面有時間把結果存回去
-  let free = () => {}; const held = new Promise<void>(r => { free = r; });
-  await home.route(u => u.pathname === '/zh-TW', async r => { if (r.request().isNavigationRequest()) await held; await r.continue(); });
+  let free = () => {}, stuck = false; const held = new Promise<void>(r => { free = r; });
+  await home.route(u => u.pathname === '/zh-TW', async r => { if (r.request().isNavigationRequest()) { stuck = true; await held; } await r.continue(); });
+  await home.evaluate(() => new MutationObserver(() => { if (document.querySelector('.stage')) sessionStorage.setItem('drew', '1'); }).observe(document.body, { childList: true, subtree: true }));
   await home.evaluate(() => addEventListener('storage', e => { if (e.key === 'ld-out') document.querySelector<HTMLButtonElement>('.bar .go')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); }));
   await page.getByRole('button', { name: '登出' }).click(); await expect(page.getByRole('link', { name: '登入' })).toBeVisible();
-  await page.waitForTimeout(1000); expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('機密');
-  free(); await expect(home.getByLabel('貼上名單')).toHaveValue(''); expect(await home.evaluate(() => JSON.stringify(localStorage))).not.toContain('機密');
+  await page.waitForTimeout(1000); expect(stuck).toBe(true); expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('機密');
+  free(); await expect(home.getByLabel('貼上名單')).toHaveValue(''); expect(await home.evaluate(() => sessionStorage.getItem('drew'))).toBe('1'); // 重新載入前真的抽出結果了，不是沒按到
+  expect(await home.evaluate(() => JSON.stringify(localStorage))).not.toContain('機密');
+});
+
+test('離開活動時還沒存完，接著在別的分頁登出：存檔失敗也不會把名單備份回這台裝置', async ({ page, context }) => {
+  await page.goto('/zh-TW/login'); await finishLogin(page); await page.getByRole('button', { name: '新增抽獎' }).click(); await source(page, 1); await saved(page);
+  const other = await context.newPage(); await other.goto('/zh-TW/campaigns'); await expect(other.getByRole('button', { name: '登出' })).toBeVisible();
+  let fail = () => {}; const held = new Promise<void>(r => { fail = r; }), sent = page.waitForRequest(r => r.method() === 'PUT');
+  await page.route('**/api/campaigns/*', async r => { if (r.request().method() !== 'PUT') return r.fallback(); await held; await r.abort(); });
+  await page.getByLabel('貼上名單').fill('機密甲\n機密乙'); await page.getByRole('link', { name: '我的抽獎' }).click(); await sent; await expect(page.getByRole('heading', { name: '我的抽獎' })).toBeVisible();
+  await other.getByRole('button', { name: '登出' }).click(); await expect(other.getByRole('link', { name: '登入' })).toBeVisible();
+  const gone = page.waitForEvent('requestfailed', r => r.method() === 'PUT'); fail(); await gone; await page.waitForTimeout(500);
+  expect(await other.evaluate(() => JSON.stringify(localStorage))).not.toContain('機密');
 });
 
 test('T10 審查：沿用設定不帶排除帳號；活動頁沒帶成功會說明；有人報名後刪除日期跟著變', async ({ page }) => {

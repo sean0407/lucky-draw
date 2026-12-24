@@ -8,12 +8,17 @@ type Box = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'
 const keys = (s: Box) => Array.from({ length: s.length }, (_, i) => s.key(i)!).filter(k => k?.startsWith('ld-'));
 const read = (s: Box, k: string) => { try { return JSON.parse(s.getItem(k) ?? 'null'); } catch { return null; } };
 
-// 收到登出通知後，這個分頁在重新載入前都不能再存：撕票動畫還沒播完、正在打的字，都會把名單寫回剛清空的裝置
-let left = false;
-export const closed = () => left;
+// 每次登出都會換一個標記。畫面記住讀資料時的標記，存之前再比對：不同就表示中間登出過，手上的是舊資料，不能存回去
+export const OUT = 'ld-out';
+export const stamp = (s?: Pick<Storage, 'getItem'>) => { try { return (s ?? localStorage).getItem(OUT) ?? ''; } catch { return ''; } };
+// 別的分頁剛登出時，瀏覽器要過幾毫秒才同步標記。記下這個分頁寫過什麼，收到通知時只收回自己寫的，不碰登出後別人新存的
+const mine = new Map<string, string>();
+export function save(key: string, value: string, mark: string): boolean {
+  try { if (stamp() !== mark) return false; localStorage.setItem(key, value); mine.set(key, value); return true; } catch { return false; }
+}
 
 export type Recover = { at: number; d: Draft };
-export function saveRecover(id: string, d: Draft, s: Box = localStorage): boolean { if (left) return false; try { s.setItem(KEYS.recover + id, JSON.stringify({ at: Date.now(), d })); return true; } catch { return false; } }
+export const saveRecover = (id: string, d: Draft, mark: string) => save(KEYS.recover + id, JSON.stringify({ at: Date.now(), d }), mark);
 export function readRecover(id: string, s: Box = localStorage): Draft | null { return read(s, KEYS.recover + id)?.d ?? null; }
 export function dropRecover(id: string, s: Box = localStorage) { try { s.removeItem(KEYS.recover + id); } catch {} }
 
@@ -31,13 +36,17 @@ export function tidy(s: Box = localStorage, now = Date.now()) {
 }
 export const recent = <T extends { at: number }>(h: T[], now = Date.now()) => h.filter(x => now - x.at < SOCIAL_DAYS * DAY);
 // 登出或刪除帳號：主辦方的名單全部清掉，並通知其他分頁。報名編號是參加者自己的查詢憑證，和主辦帳號無關，要留著
-export const ENTRY = 'ld-entry-', OUT = 'ld-out';
-const clear = (s: Box) => { for (const k of keys(s)) if (!k.startsWith(ENTRY) && k !== OUT) s.removeItem(k); };
-export function wipe(s: Box = localStorage) { try { clear(s); s.setItem(OUT, crypto.randomUUID()); } catch {} }
-// 按「上一頁」回到登出前的畫面時，瀏覽器會整頁還原而收不到通知，所以再比對一次標記
-export function onWipe(f: () => void) {
-  const now = () => { try { return localStorage.getItem(OUT); } catch { return null; } }, seen = now();
-  const h = (e: StorageEvent) => { if (e.key !== OUT || !e.newValue) return; left = true; try { clear(localStorage); } catch {} f(); }, back = (e: PageTransitionEvent) => { if (e.persisted && now() !== seen) { left = true; f(); } };
-  addEventListener('storage', h); addEventListener('pageshow', back);
+export const ENTRY = 'ld-entry-';
+export function wipe(s: Box = localStorage) { try { for (const k of keys(s)) if (!k.startsWith(ENTRY)) s.removeItem(k); s.setItem(OUT, crypto.randomUUID()); } catch {} }
+// mark 是讀資料時的標記。比對標記而不是看到通知就動作：遲到的通知送到登出後才開的頁面時，不能再重新載入一次、把剛打的字清掉
+// 按「上一頁」回到登出前的畫面時，瀏覽器會整頁還原而收不到通知，所以也比對一次
+export function onWipe(f: () => void, mark = stamp()) {
+  const check = () => {
+    if (stamp() === mark) return;
+    try { for (const [k, v] of mine) if (localStorage.getItem(k) === v) localStorage.removeItem(k); } catch {}
+    mine.clear(); f();
+  };
+  const h = (e: StorageEvent) => { if (e.key === OUT || e.key === null) check(); }, back = (e: PageTransitionEvent) => { if (e.persisted) check(); };
+  addEventListener('storage', h); addEventListener('pageshow', back); check();
   return () => { removeEventListener('storage', h); removeEventListener('pageshow', back); };
 }

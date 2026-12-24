@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dropOld, EMPTY, entriesOf, importMeta, prizesOf, rulesOf, type Draft } from '@/lib/draft';
-import { closed, onWipe, KEYS, recent } from '@/lib/localdata';
+import { onWipe, KEYS, save, stamp, recent } from '@/lib/localdata';
 import { applyRules } from '@/lib/filter';
 import { pick } from '@/lib/draw';
 import { cleanPrizes, InvalidInput } from '@/lib/validate';
@@ -23,6 +23,8 @@ export const winnersText = (title: string, prizes: { name: string; winners: stri
 
 export function QuickDraw({ campaigns }: { campaigns: boolean }) {
   const { t, locale, toast, user } = useApp(), router = useRouter(), copy = useCopy();
+  // 在別的分頁登出或刪除帳號：這一頁還留著的名單與紀錄也要清掉。要放在讀資料之前，才不會漏掉中間的通知
+  const mark = useRef(''); useEffect(() => { mark.current = stamp(); return onWipe(() => location.reload(), mark.current); }, []);
   const [d, setD, ready] = useStored<Draft>(KEYS.draft, EMPTY), [hist, setHist] = useStored<Hist[]>(KEYS.hist, []);
   const [show, setShow] = useState<Show | null>(null), [last, setLast] = useState<Show | null>(null), [mode, setMode] = useState<'draw' | 'open'>('draw'), [creating, setCreating] = useState(false);
   const stats = useDraftStats(d), people = stats.filtered.people.length, names = useMemo(() => stats.filtered.people.slice(0, 6).map(p => p.name), [stats.filtered]);
@@ -42,12 +44,11 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
   const [ask, setAsk] = useState<Draft | null>(null), dlg = useRef<HTMLDialogElement>(null);
   // 開放報名時不帶貼上的名單和排除的人，免得試抽用的名字混進正式活動，或傳到別人的帳號
   function start() {
-    if (closed()) return;
     const x = mode === 'open' || !entriesOf(d).length ? { ...EMPTY, title: d.title, organizer: d.organizer, prizes: d.prizes, uniqueWinners: d.uniqueWinners } : d;
     if (user) return create(x);
     const p: Pending = { id: crypto.randomUUID(), at: Date.now(), d: x };
     // 存不下就留在原頁，不能讓名單在登入途中不見
-    try { localStorage.setItem(PENDING, JSON.stringify(p)); if (readPending()?.id !== p.id) throw 0; } catch { dropPending(); return toast(t.pendingFail); }
+    if (!save(PENDING, JSON.stringify(p), mark.current) || readPending()?.id !== p.id) { dropPending(); return toast(t.pendingFail); }
     location.assign(`/${locale}/login?next=${encodeURIComponent(`/${locale}?create=${p.id}`)}`);
   }
   async function create(x: Draft) {
@@ -58,8 +59,6 @@ export function QuickDraw({ campaigns }: { campaigns: boolean }) {
       dropPending(); setD(y => (entriesOf(x).length ? EMPTY : { ...y, title: '', organizer: '', prizes: EMPTY.prizes })); router.push(`/${locale}/campaigns/${id}`);
     } catch (e) { toast(errText(t, e)); setCreating(false); }
   }
-  // 在別的分頁登出或刪除帳號：這一頁還留著的名單與紀錄也要清掉，不能再存回這台裝置
-  useEffect(() => onWipe(() => location.reload()), []);
   useEffect(() => { if (ready) { setD(x => dropOld(x)); setHist(h => recent(h)); } }, [ready]);
   useEffect(() => {
     const p = readPending(), want = new URLSearchParams(location.search).get('create');

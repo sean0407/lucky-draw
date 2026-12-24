@@ -2,7 +2,7 @@
 import { useLinkStatus } from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Play } from './plays';
-import { useApp, useMounted } from './ui';
+import { useApp } from './ui';
 
 // 共用的操作元件：開關、加減、票根、指紋、動畫小預覽。每個畫面都用這一份
 const media = (q: string) => ({ sub: (f: () => void) => { const m = matchMedia(q); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, get: () => matchMedia(q).matches });
@@ -56,7 +56,7 @@ export function Bar({ children, label, go, disabled, tear, name }: { children: R
 
 // 直接在畫面上改的一行文字，太長會自己換行，不會被截掉
 export const Line = ({ id, value, set, label, ph = label, big, max = 80 }: { max?: number; id: string; value: string; set: (v: string) => void; label: string; ph?: string; big?: boolean }) =>
-  <textarea id={id} readOnly={!useMounted()} className={'ed line' + (big ? ' big' : '')} rows={1} maxLength={max} value={value} placeholder={ph} aria-label={label} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => set(e.target.value.replace(/\s*\n\s*/g, ' '))} />;
+  <textarea id={id} className={'ed line' + (big ? ' big' : '')} rows={1} maxLength={max} value={value} placeholder={ph} aria-label={label} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} onChange={e => set(e.target.value.replace(/\s*\n\s*/g, ' '))} />;
 
 // 換頁還沒完成時，在連結旁邊轉圈
 export const Busy = () => { const { pending } = useLinkStatus(); return <i className={'busy' + (pending ? ' on' : '')} aria-hidden="true" />; };

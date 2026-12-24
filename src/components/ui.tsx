@@ -1,5 +1,5 @@
 'use client';
-import { closed, ENTRY, tidy } from '@/lib/localdata';
+import { ENTRY, save, stamp, tidy } from '@/lib/localdata';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dict, type Locale } from '@/lib/i18n';
 
@@ -37,9 +37,9 @@ export function download(name: string, text: string, type: string) {
 export const toCsv = (rows: string[][]) => '\uFEFF' + rows.map(r => r.map(s => '"' + (/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"').join(',')).join('\r\n');
 
 export function useStored<T>(key: string, initial: T) {
-  const [v, set] = useState<T>(initial), [ready, setReady] = useState(false);
-  useEffect(() => { try { const s = localStorage.getItem(key); if (s) set(JSON.parse(s)); } catch {} setReady(true); }, [key]);
-  useEffect(() => { if (ready && !(closed() && !key.startsWith(ENTRY))) try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }, [key, v, ready]);
+  const [v, set] = useState<T>(initial), [ready, setReady] = useState(false), mark = useRef('');
+  useEffect(() => { mark.current = stamp(); try { const s = localStorage.getItem(key); if (s) set(JSON.parse(s)); } catch {} setReady(true); }, [key]);
+  useEffect(() => { if (!ready) return; const s = JSON.stringify(v); if (key.startsWith(ENTRY)) try { localStorage.setItem(key, s); } catch {} else save(key, s, mark.current); }, [key, v, ready]);
   return [v, set, ready] as const;
 }
 // 用看的人的當地時間。在台灣看中文頁不用再標時區；sec 給要核對先後順序的時間用

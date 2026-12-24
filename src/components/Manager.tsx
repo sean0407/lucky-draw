@@ -4,7 +4,7 @@ import { themeVars } from '@/lib/color';
 import { LOCALES, dict } from '@/lib/i18n';
 import type { Dates, OwnerCampaign } from '@/lib/campaigns';
 import { draftFrom, dropOld, entriesOf, importMeta, prizesOf, rulesOf, type Draft } from '@/lib/draft';
-import { onWipe, dropRecover, readRecover, saveRecover } from '@/lib/localdata';
+import { onWipe, dropRecover, readRecover, saveRecover, stamp } from '@/lib/localdata';
 import { activeWinners, replacedIn, waitingIn, wonKey } from '@/lib/draw';
 import { signupEntry } from '@/lib/entry';
 import { maskName } from '@/lib/filter';
@@ -21,12 +21,12 @@ import { useRouter } from 'next/navigation';
 import { call, CallError, Day, download, errText, showCode, toCsv, useApp, useCopy } from './ui';
 
 export function Manager({ id }: { id: string }) {
-  const { t } = useApp(), [c, setC] = useState<OwnerCampaign | null>(null), [err, setErr] = useState('');
-  const load = useCallback(() => { setErr(''); call<OwnerCampaign>(`/api/campaigns/${id}`).then(setC, e => setErr(errText(t, e))); }, [id, t]);
+  const { t } = useApp(), [c, setC] = useState<OwnerCampaign | null>(null), [err, setErr] = useState(''), [mark, setMark] = useState('');
+  const load = useCallback(() => { setErr(''); setMark(stamp()); call<OwnerCampaign>(`/api/campaigns/${id}`).then(setC, e => setErr(errText(t, e))); }, [id, t]);
   useEffect(load, [load]);
   if (err) return <main className="page"><div className="empty"><p role="alert">{err}</p><button className="btn" onClick={load}>{t.retry}</button></div></main>;
   if (!c) return <main className="page"><p className="empty" role="status">{t.loading}</p></main>;
-  return c.status === 'draft' ? <DraftView c={c} onLocked={setC} /> : <LockedView c={c} set={setC} />;
+  return c.status === 'draft' ? <DraftView c={c} mark={mark} onLocked={setC} /> : <LockedView c={c} set={setC} />;
 }
 
 function Share({ slug, site }: { slug: string; site: string | null }) {
@@ -38,7 +38,7 @@ function Share({ slug, site }: { slug: string; site: string | null }) {
 
 type SaveState = 'saved' | 'saving' | 'fail' | 'stale';
 // 自動儲存：一次只送一個請求，永遠送最新內容；帶版本號，別的分頁先存過就停下來
-function useAutosave(c: OwnerCampaign, d: Draft) {
+function useAutosave(c: OwnerCampaign, d: Draft, mark: string) {
   const { t, toast } = useApp(), [state, setState] = useState<SaveState>('saved'), [msg, setMsg] = useState(''), [dates, setDates] = useState<Dates>(c);
   const cur = useRef({ d, dirty: false, version: c.version, people: 0, saveId: '', attempt: 0, gone: false, run: null as Promise<void> | null, timer: undefined as ReturnType<typeof setTimeout> | undefined, seen: d });
   const flush = useCallback((): Promise<void> => {
@@ -70,7 +70,7 @@ function useAutosave(c: OwnerCampaign, d: Draft) {
   }, [d, flush]);
   // 站內換頁時立刻送出還沒存的內容；關閉分頁則提醒
   // 存不成就留一份在這台裝置，回到這個抽獎時可以復原
-  useEffect(() => () => { const s = cur.current; if (s.dirty || s.run) flush().catch(e => { if (!s.gone && !['notFound', 'auth'].includes(e?.code)) toast(saveRecover(c.id, s.d) ? t.leaveFail : t.leaveLost); }); }, [flush, c.id, t, toast]);
+  useEffect(() => () => { const s = cur.current; if (s.dirty || s.run) flush().catch(e => { if (!s.gone && !['notFound', 'auth'].includes(e?.code)) toast(saveRecover(c.id, s.d, mark) ? t.leaveFail : t.leaveLost); }); }, [flush, c.id, mark, t, toast]);
   useEffect(() => {
     if (state === 'saved') return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -81,7 +81,7 @@ function useAutosave(c: OwnerCampaign, d: Draft) {
   // 活動刪除後，還沒送完的存檔不能再把名單留在這台裝置
   const stop = useCallback(() => { const s = cur.current; s.gone = true; s.dirty = false; clearTimeout(s.timer); }, []);
   // 在別的分頁登出或刪除帳號，這一頁也要停下來，不能再把名單存回這台裝置
-  useEffect(() => onWipe(() => { stop(); location.reload(); }), [stop]);
+  useEffect(() => onWipe(() => { stop(); location.reload(); }, mark), [stop, mark]);
   return { state, msg, flush, settleAll, stop, dates, setDates };
 }
 
@@ -95,12 +95,12 @@ function Preview({ tab, prizes, names }: { tab: Exclude<Tab, 'edit'>; prizes: st
 }
 
 const blankTitle = (s: string) => LOCALES.some(l => dict(l).untitled === s);
-function DraftView({ c, onLocked }: { c: OwnerCampaign; onLocked: (c: OwnerCampaign) => void }) {
+function DraftView({ c, mark, onLocked }: { c: OwnerCampaign; mark: string; onLocked: (c: OwnerCampaign) => void }) {
   const { t, toast } = useApp(), copy = useCopy(), [d, setD] = useState<Draft>(() => { const x = draftFrom(c, t.saved); return { ...x, title: blankTitle(x.title) ? '' : x.title, prizes: x.prizes.map((p, i) => (LOCALES.some(l => dict(l).prizeFallback(i + 1) === p.name) ? { ...p, name: '' } : p)) }; }), [forms, reload] = useSignups(c.id);
   const extra = useMemo(() => forms.map(signupEntry), [forms]), stats = useDraftStats(d, extra), people = stats.filtered.people.length, listed = useDraftStats(d).filtered.people.length, names = useMemo(() => stats.filtered.people.slice(0, 6).map(p => p.name), [stats.filtered]);
   // 報名會持續進來，頁面開著時每 20 秒更新
   useEffect(() => { reload().catch(() => {}); const k = setInterval(() => { if (!document.hidden) reload().catch(() => {}); }, 20000); return () => clearInterval(k); }, [reload]);
-  const { state, msg, flush, settleAll, stop, dates, setDates } = useAutosave(c, d), [busy, setBusy] = useState(false), dlg = useRef<HTMLDialogElement>(null);
+  const { state, msg, flush, settleAll, stop, dates, setDates } = useAutosave(c, d, mark), [busy, setBusy] = useState(false), dlg = useRef<HTMLDialogElement>(null);
   const g = usePage(c, settleAll, setDates), url = useEntryUrl(c.slug, c.site), [tab, setTab] = useState<Tab>('edit');
   const [mode, setMode] = useState<'form' | 'list'>(c.entries.length && !c.open ? 'list' : 'form'), form = mode === 'form';
   useEffect(() => { if (new URLSearchParams(location.search).has('discord')) setMode('list'); }, []); // 從 Discord 授權回來，接著匯入名單
